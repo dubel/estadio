@@ -181,6 +181,11 @@ html, body {
   transition: all 0.2s ease;
 }
 
+.btn-icon.active {
+  border-color: rgba(220, 38, 38, 0.8);
+  background: rgba(127, 29, 29, 0.75);
+}
+
 .btn-icon:hover {
   background: rgba(30, 41, 59, 0.9);
   border-color: rgba(255, 255, 255, 0.3);

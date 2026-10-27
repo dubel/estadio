@@ -24,7 +24,7 @@ Obiekt został zrekonstruowany w skali 1:1 w programie **Blender** przy użyciu 
    - 45 reflektorów na każdym maszcie, pochylonych pod kątem $28^\circ$ w dół bezpośrednio w płytę boiska.
 
 3. **Podkowa Ziemna i Galera (Wschód)**:
-   - Trybuna wschodnia (**Galera**) biegnąca wzdłuż **al. Unii Lubelskiej** z historycznymi banerami kibicowskimi (`RODOWICI ŁODZIANIE`, `GALERA JEST TYLKO JEDNA`).
+   - Trybuna wschodnia (**Galera**) biegnąca wzdłuż **al. Unii Lubelskiej**. Przed nią, ok. 3,5 m od linii bocznej, bandy reklamowe z sezonu 2011/12 (T-Mobile Ekstraklasa, ZINA, COLORIT, RETSAT…), także za bramką południową.
    - Podkowa trybun oparta na wałach ziemnych z 20 betonowymi stopniami.
    - Bez muru oporowego: rzędy kończą się ok. 1,5 m przed ogrodzeniem na gruncie. Przed Galerą i między jej sekcjami stoi stalowe ogrodzenie (pełne panele u dołu, siatka wyżej), na łukach niskie z biało-czerwonymi słupkami. Północny kraniec boiska zamyka ogrodzenie z blachy trapezowej (za nim trawa przed łukiem).
    - Galera ma 6 sekcji kolorystycznych krzesełek: czerwoną, cztery biało-czerwono-białe (w jednej pikselowy napis ŁKS) i sekcję z czerwonym pasem u góry i gołym betonem z żółtymi barierkami.
@@ -70,6 +70,7 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
   - `7` — Bramka Południowa
   - `8` — Tunel pod Trybuną Główną (schody na widownię)
 - **[L]:** Przełączanie oświetlenia Dzień / Noc (włączenie jupiterów).
+- **[K]:** Tryb Kibice: flagi kibiców na siatce Galery (KOZINY, FORZA ŁKS, BAŁUTY, TEOFILÓW…, z meczu z Cracovią 5.03.2012).
 - **[V]:** Przełączanie trybu: Spacer (widok FPV z kolizjami, grawitacją i wchodzeniem po stopniach do 48 cm) / Dron (lot swobodny).
 - **Mysz + WASD + Shift:** Rozglądanie po kliknięciu w canvas, poruszanie się, sprint.
 - **Spacja:** skok (Spacer, ok. 0.5 m) / wznoszenie (Dron). **[C]:** opadanie (Dron).

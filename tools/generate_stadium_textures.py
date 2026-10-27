@@ -172,45 +172,6 @@ def generate_clock_face():
     img.save(save_path)
     print(f"Zapisano tarczę zegara: {save_path}")
 
-def generate_fan_graffiti_banners():
-    """Generuje kibicowskie banery i graffiti wzdłuż murawy i płotów."""
-    w, h = 2048, 256
-    img = Image.new("RGBA", (w, h), (30, 32, 34, 255))
-    draw = ImageDraw.Draw(img)
-    
-    # 4 sekcje banerów kibicowskich
-    sec_w = w // 4
-    
-    # 1. Biało-czerwono-białe pasy + ŁKS ŁÓDŹ
-    draw.rectangle([0, 0, sec_w, h // 3], fill=(255, 255, 255, 255))
-    draw.rectangle([0, h // 3, sec_w, 2 * h // 3], fill=(195, 25, 30, 255))
-    draw.rectangle([0, 2 * h // 3, sec_w, h], fill=(255, 255, 255, 255))
-    font_b = get_font(52)
-    draw.text((sec_w // 2, h // 2), "ŁKS ŁÓDŹ", fill=(255, 255, 255, 255), font=font_b, anchor="mm", stroke_width=4, stroke_fill=(15, 15, 15, 255))
-    
-    # 2. RODOWICI ŁODZIANIE
-    x2 = sec_w
-    draw.rectangle([x2, 0, x2 + sec_w, h], fill=(235, 235, 230, 255))
-    draw.rectangle([x2, 0, x2 + sec_w, 14], fill=(195, 25, 30, 255))
-    draw.rectangle([x2, h - 14, x2 + sec_w, h], fill=(195, 25, 30, 255))
-    draw.text((x2 + sec_w // 2, h // 2), "RODOWICI ŁODZIANIE", fill=(195, 25, 30, 255), font=font_b, anchor="mm")
-    
-    # 3. 1908 DUMA ŁODZI
-    x3 = 2 * sec_w
-    draw.rectangle([x3, 0, x3 + sec_w, h], fill=(195, 25, 30, 255))
-    draw.text((x3 + sec_w // 2, h // 2), "1908 • DUMA ŁODZI", fill=(255, 255, 255, 255), font=font_b, anchor="mm", stroke_width=3, stroke_fill=(20, 20, 20, 255))
-    
-    # 4. GALERA JEST TYLKO JEDNA
-    x4 = 3 * sec_w
-    draw.rectangle([x4, 0, x4 + sec_w, h], fill=(240, 240, 238, 255))
-    draw.rectangle([x4, 0, x4 + sec_w, 14], fill=(195, 25, 30, 255))
-    draw.rectangle([x4, h - 14, x4 + sec_w, h], fill=(195, 25, 30, 255))
-    draw.text((x4 + sec_w // 2, h // 2), "GALERA JEST TYLKO JEDNA", fill=(20, 20, 20, 255), font=get_font(42), anchor="mm")
-    
-    save_path = os.path.join(TEXTURES_DIR, "fan_graffiti_banners.png")
-    img.save(save_path)
-    print(f"Zapisano banery kibicowskie: {save_path}")
-
 def generate_scoreboard_textures():
     """Generuje autentyczną teksturę tablicy wyników i zegara z archiwalnego zdjęcia."""
     src_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "zdjecia", "screenshot-2026-10-16_19-37-09.png")
@@ -791,8 +752,176 @@ def generate_crown_ads_texture():
     print(f"Zapisano atlas band reklamowych: {save_path}")
 
 
+# Bandy przy linii bocznej Galery i za bramką południową, odczytane z transmisji ŁKS – Cracovia (5.03.2012).
+# Atlas ads_pitch.png 1024 x 1280: 8 wierszy po 160 px (lico 6 x 0.9 m); bandy 3 m zajmują pół wiersza.
+# Klucz: (wiersz, u0, szerokość w u) — kopia PITCH_AD_SLOTS w build_horseshoe_bowl.py.
+PITCH_AD_SLOTS = {'retsat': (0, 0.0, 1.0), 'verasport': (1, 0.0, 1.0), 'colorit': (2, 0.0, 1.0),
+                  'tmobile': (3, 0.0, 1.0), 'ekstraklasa': (4, 0.0, 1.0), 'lkslodz': (5, 0.0, 1.0),
+                  'zina': (6, 0.0, 0.5), '1908': (6, 0.5, 0.5), 'rust': (7, 0.0, 1.0)}
+PITCH_AD_ROW_H = 160
+
+
+def _ad_canvas(key, bg):
+    row, u0, du = PITCH_AD_SLOTS[key]
+    w = round(1024 * du)
+    return Image.new("RGB", (w, PITCH_AD_ROW_H), bg), (round(1024 * u0), row * PITCH_AD_ROW_H)
+
+
+def _lks_badge(d, cx, cy, r, fg, bg):
+    """Uproszczony herb ŁKS: koło z inicjałami."""
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=bg, outline=fg, width=max(2, r // 8))
+    d.text((cx, cy), "ŁKS", font=get_font(int(r * 0.8)), fill=fg, anchor="mm")
+
+
+def generate_pitch_ads_texture():
+    """
+    Atlas band przy boisku (ads_pitch.png). Reklamy odtworzone czcionką i prostymi kształtami z kadrów
+    zdjecia/mecz_lks_cracovia_2012 (nocne ujęcia TV, za niska rozdzielczość na wycinanie); wiersz 7: rdzawy
+    tył blachy (widok_z_galery.jpg).
+    """
+    atlas = Image.new("RGB", (1024, 8 * PITCH_AD_ROW_H), (255, 255, 255))
+    H = PITCH_AD_ROW_H
+    italic = lambda s: ImageFont.truetype("/usr/share/fonts/liberation/LiberationSans-BoldItalic.ttf", s)
+    serif = lambda s: ImageFont.truetype("/usr/share/fonts/liberation/LiberationSerif-BoldItalic.ttf", s)
+
+    im, pos = _ad_canvas('retsat', (18, 24, 48))
+    d = ImageDraw.Draw(im)
+    d.polygon([(40, 125), (980, 60), (980, 80), (40, 140)], fill=(40, 70, 140))     # smuga za napisem
+    d.text((512, H // 2), "RET SAT", font=italic(118), fill=(250, 200, 30), anchor="mm",
+           stroke_width=4, stroke_fill=(10, 10, 10))
+    atlas.paste(im, pos)
+
+    im, pos = _ad_canvas('verasport', (250, 250, 250))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, 600, H], fill=(225, 238, 248))
+    d.text((40, 30), "verasport", font=get_font(78), fill=(40, 140, 205))
+    d.text((44, 112), "DOŁĄCZ DO NAS JUŻ DZIŚ", font=get_font(30), fill=(25, 50, 100))
+    for k in range(3):                                         # piktogramy dyscyplin w kwadratach
+        x0 = 630 + k * 128
+        d.rectangle([x0, 18, x0 + 112, 142], outline=(30, 30, 30), width=4)
+        cx = x0 + 56
+        d.ellipse([cx - 11 + 12 * (k - 1), 36, cx + 11 + 12 * (k - 1), 58], fill=(30, 30, 30))
+        d.line([(cx + 12 * (k - 1), 58), (cx, 100)], fill=(30, 30, 30), width=9)
+        d.line([(cx, 100), (cx - 26, 132)], fill=(30, 30, 30), width=8)
+        d.line([(cx, 100), (cx + 24, 132)], fill=(30, 30, 30), width=8)
+        d.line([(cx - 30, 72 + 10 * k), (cx + 30, 66)], fill=(30, 30, 30), width=7)
+    atlas.paste(im, pos)
+
+    im, pos = _ad_canvas('colorit', (250, 250, 248))
+    d = ImageDraw.Draw(im)
+    for cx in (170, 854):                                      # dwa logo z liściem i podpisem DREWNO
+        for k, col in enumerate([(120, 70, 30), (60, 40, 25), (170, 110, 50)]):
+            a = math.radians(-60 + 60 * k)
+            px, py = cx + 26 * math.sin(a), 50 - 22 * math.cos(a)
+            d.ellipse([px - 13, py - 20, px + 13, py + 20], fill=col)
+        d.text((cx, 100), "COLORIT", font=get_font(58), fill=(55, 55, 60), anchor="mm")
+        d.text((cx, 138), "DREWNO", font=get_font(20), fill=(90, 90, 90), anchor="mm")
+    for k, col in enumerate([(150, 100, 55), (95, 70, 45), (185, 140, 90)]):   # próbki drewna
+        cx = 400 + k * 112
+        d.ellipse([cx - 48, 32, cx + 48, 128], fill=col, outline=(70, 50, 30), width=4)
+        for j in range(4):
+            d.arc([cx - 40 + j * 8, 40 + j * 8, cx + 40 - j * 8, 120 - j * 8], 200, 340, fill=(60, 40, 25), width=2)
+    atlas.paste(im, pos)
+
+    im, pos = _ad_canvas('tmobile', (226, 0, 116))
+    d = ImageDraw.Draw(im)
+    for k, x in enumerate([180, 250, 320, 390, 460, 690, 760]):    # 5 kropek, T, 2 kropki
+        d.rectangle([x - 16, 64, x + 16, 96], fill=(255, 255, 255))
+    d.rectangle([520, 36, 640, 62], fill=(255, 255, 255))
+    d.rectangle([564, 36, 596, 140], fill=(255, 255, 255))
+    d.rectangle([520, 36, 534, 76], fill=(255, 255, 255))
+    d.rectangle([626, 36, 640, 76], fill=(255, 255, 255))
+    atlas.paste(im, pos)
+
+    im, pos = _ad_canvas('ekstraklasa', (248, 248, 248))
+    d = ImageDraw.Draw(im)
+    d.rectangle([150, 30, 250, 130], fill=(226, 0, 116))
+    d.text((200, 82), "T", font=get_font(90), fill=(255, 255, 255), anchor="mm")
+    d.ellipse([280, 22, 396, 138], fill=(255, 255, 255), outline=(150, 190, 40), width=6)
+    d.pieslice([280, 22, 396, 138], 200, 290, fill=(140, 195, 40))
+    d.pieslice([280, 22, 396, 138], 20, 110, fill=(230, 215, 40))
+    d.text((430, 80), "EKSTRAKLASA", font=get_font(72), fill=(110, 110, 115), anchor="lm")
+    atlas.paste(im, pos)
+
+    im, pos = _ad_canvas('lkslodz', (250, 250, 248))
+    d = ImageDraw.Draw(im)
+    d.polygon([(40, 22), (130, 22), (130, 100), (85, 140), (40, 100)], fill=(200, 25, 35))   # tarcza herbu
+    d.rectangle([40, 62, 130, 82], fill=(255, 255, 255))
+    d.text((575, H // 2), "www.lkslodz.pl", font=serif(96), fill=(200, 25, 35), anchor="mm")
+    atlas.paste(im, pos)
+
+    im, pos = _ad_canvas('zina', (15, 15, 18))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([18, 24, 494, 136], radius=18, outline=(240, 240, 240), width=6)
+    d.polygon([(60, 50), (140, 50), (100, 110), (150, 110), (140, 124), (50, 124), (92, 64), (54, 64)],
+              fill=(240, 240, 240))
+    d.text((300, 84), "zina", font=italic(104), fill=(240, 240, 240), anchor="mm")
+    atlas.paste(im, pos)
+
+    im, pos = _ad_canvas('1908', (30, 30, 32))
+    d = ImageDraw.Draw(im)
+    _lks_badge(d, 90, 80, 56, (200, 25, 35), (245, 245, 245))
+    d.text((320, 84), "1908", font=serif(118), fill=(245, 245, 245), anchor="mm")
+    atlas.paste(im, pos)
+
+    rng = np.random.default_rng(23)
+    rust = np.clip(np.array([88, 54, 34]) + rng.normal(0, 12, (H, 1024, 1)), 0, 255)
+    streaks = (rng.random(1024) < 0.1)[None, :, None] * np.linspace(0, 30, H)[:, None, None]
+    atlas.paste(Image.fromarray(np.clip(rust - streaks, 0, 255).astype(np.uint8), 'RGB'), (0, 7 * H))
+
+    atlas.save(os.path.join(TEXTURES_DIR, "ads_pitch.png"))
+    print("Zapisano atlas band przy boisku: ads_pitch.png")
+
+
+# Flagi kibiców na siatce Galery (tryb „Kibice”, src/fans.ts), od północy. Prostokąty (x0, y0, x1, y1)
+# w klatkach transmisji ŁKS – Cracovia (zdjecia/mecz_lks_cracovia_2012/klatka_<sekunda>s.png).
+# Kolejność slotów atlasu = FLAGS w src/fans.ts.
+FAN_FLAGS = [
+    ("klatka_732s.png", (3, 108, 265, 205)),        # KOZINY
+    ("klatka_700s.png", (93, 118, 557, 213)),       # ŁKS ŁÓDŹ — Fan Club Włocławek
+    ("klatka_700s.png", (573, 128, 1523, 252)),     # FORZA ŁKS — Dopóki jesteśmy my / ŁKS nie zginie
+    ("klatka_736s.png", (138, 150, 605, 248)),      # BAŁUTY Fan Club
+    ("klatka_736s.png", (608, 145, 808, 222)),      # UŁŁ
+    ("klatka_736s.png", (872, 135, 1232, 218)),     # TEOFILÓW
+    ("klatka_736s.png", (1238, 132, 1458, 213)),    # Hell's Boys Stare Polesie
+    ("klatka_656s.png", (412, 135, 612, 220)),      # flaga z herbem
+    ("klatka_656s.png", (612, 127, 775, 223)),      # ŻABIENIEC
+    ("klatka_656s.png", (780, 120, 1012, 227)),     # ŁKS ŁÓDŹ POLSKA
+]
+
+
+def _night_to_day(im):
+    """
+    Kadr spod jupiterów do światła dziennego: rozciągnięcie poziomów osobno w każdym kanale. Czarny punkt na
+    1. percentylu; biały ze średniej najjaśniejszych nienasyconych pikseli (biel materiału), nie z percentyla
+    kanału — w R ten łapałby czerwień i biel wpadałaby w cyjan. Biel staje się neutralnie biała, a w czerwieni
+    kanały G i B zostają przy zerze, więc napisy nie bledną jak przy zwykłym rozjaśnieniu. Potem lekkie
+    podbicie nasycenia.
+    """
+    a = np.asarray(im, dtype=np.float32)
+    lo = np.percentile(a, 1, axis=(0, 1))
+    lum, sat = a.mean(axis=2), a.max(axis=2) - a.min(axis=2)
+    neutral = sat < 40
+    hi = a[neutral & (lum >= np.percentile(lum[neutral], 90))].mean(axis=0) if neutral.sum() > 100 \
+        else np.percentile(a, 97, axis=(0, 1))
+    a = np.clip((a - lo) / np.maximum(hi - lo, 1.0) * 248.0, 0, 255)
+    return ImageEnhance.Color(Image.fromarray(a.astype(np.uint8), 'RGB')).enhance(1.15)
+
+
+def generate_fan_flags_texture():
+    """Atlas flag kibiców (fan_flags.jpg, ładowany przez src/fans.ts; 2 x 5 slotów 1024 x 256): każda rozciągnięta na slot, proporcje daje siatka."""
+    S = (1024, 256)
+    atlas = Image.new("RGB", (2 * S[0], 5 * S[1]), (240, 240, 240))
+    for i, (frame, (x0, y0, x1, y1)) in enumerate(FAN_FLAGS):
+        im = Image.open(os.path.join(PHOTOS_DIR, "mecz_lks_cracovia_2012", frame)).convert("RGB")
+        flag = im.crop((x0, y0, x1, y1)).resize(S, Image.Resampling.LANCZOS)
+        atlas.paste(_night_to_day(flag), ((i // 5) * S[0], (i % 5) * S[1]))
+    atlas.save(os.path.join(TEXTURES_DIR, "fan_flags.jpg"), quality=88)
+    print("Zapisano atlas flag kibiców: fan_flags.jpg")
+
+
 # Tekstury ładowane bezpośrednio przez Three.js; reszta trafia do aplikacji wyłącznie w GLB
-RUNTIME_TEXTURES = ["floodlight_glow.png"]
+RUNTIME_TEXTURES = ["floodlight_glow.png", "fan_flags.jpg"]
 
 
 def sync_to_public():
@@ -808,7 +937,6 @@ if __name__ == "__main__":
     generate_pitch_texture()
     generate_fascia_banner()
     generate_clock_face()
-    generate_fan_graffiti_banners()
     generate_scoreboard_textures()
     generate_przeplatanka_texture()
     generate_mural_texture()
@@ -825,5 +953,7 @@ if __name__ == "__main__":
     generate_fence_texture()
     generate_facade_texture()
     generate_crown_ads_texture()
+    generate_pitch_ads_texture()
+    generate_fan_flags_texture()
     sync_to_public()
     print("Wszystkie tekstury wygenerowane i zsynchronizowane pomyślnie!")

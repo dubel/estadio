@@ -46,7 +46,7 @@ from build_horseshoe_bowl import (
     build_pitch_and_track,
     build_pitch_lines,
     build_bowl,
-    build_fan_banners,
+    build_pitch_boards,
     build_scoreboard,
     build_temporary_south_stand,
     STRAIGHT_L, STAND_BACK, STAND_H, BOWL_ANGLE_N, BOWL_ANGLE_S, MAST_ANG_IN, EAST_MAST_ANG
@@ -285,9 +285,9 @@ def assemble_full_stadium():
     build_pitch_lines(col_pitch, mats)
     build_goals(col_pitch, mats)
     
-    print("--- 2. Generowanie Korony (Wały, Mur z Ogrodzeniem, Banery Kibicowskie, Zegar od Południa) ---")
+    print("--- 2. Generowanie Korony (Wały, Mur z Ogrodzeniem, Bandy przy Boisku, Zegar od Południa) ---")
     build_bowl(col_bowl, mats)
-    build_fan_banners(col_bowl, mats)
+    build_pitch_boards(col_bowl, mats)
     build_scoreboard(col_bowl, mats)
     build_temporary_south_stand(col_bowl, mats)
     

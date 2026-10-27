@@ -274,17 +274,6 @@ def create_materials():
             bsdf.inputs['Emission Strength'].default_value = 1.8
     mats['board_historic'] = mat_bh
 
-    # 18. Kibicowskie banery wzdłuż boiska
-    mat_fan = bpy.data.materials.new("Mat_Fan_Banners")
-    mat_fan.use_nodes = True
-    bsdf = mat_fan.node_tree.nodes.get("Principled BSDF")
-    if bsdf:
-        bsdf.inputs['Base Color'].default_value = (0.90, 0.90, 0.90, 1.0)
-        bsdf.inputs['Roughness'].default_value = 0.65
-    fan_col = os.path.join(TEXTURES_DIR, "fan_graffiti_banners.png")
-    setup_pbr_nodes(mat_fan, fan_col, scale=(1.0, 1.0))
-    mats['fan_banners'] = mat_fan
-
     # 19. Lakierowane na biało bramki piłkarskie
     mat_gw = bpy.data.materials.new("Mat_Goal_White")
     mat_gw.use_nodes = True
@@ -316,6 +305,15 @@ def create_materials():
         bsdf.inputs['Roughness'].default_value = 0.6
     setup_pbr_nodes(mat_ads, os.path.join(TEXTURES_DIR, "ads_crown.png"), scale=(1.0, 1.0))
     mats['ads_crown'] = mat_ads
+
+    # 23b. Bandy przy boisku (atlas ads_pitch.png, generate_pitch_ads_texture)
+    mat_ap = bpy.data.materials.new("Mat_Bandy_Boisko")
+    mat_ap.use_nodes = True
+    bsdf = mat_ap.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs['Roughness'].default_value = 0.55
+    setup_pbr_nodes(mat_ap, os.path.join(TEXTURES_DIR, "ads_pitch.png"), scale=(1.0, 1.0))
+    mats['ads_pitch'] = mat_ap
 
     mats['fence'] = make_alpha_material("Mat_Fence_Red", os.path.join(TEXTURES_DIR, "fence_steel_red.png"), 0.55)
     # Turkusowa farba parteru szczytów trybuny i cokołów czopów (il20250305_898037691, brama_od_luku_na_polnocy.jpg)

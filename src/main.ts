@@ -7,6 +7,7 @@ import { Lighting } from './lighting';
 import { PostFX } from './postfx';
 import { WorldCollider } from './collision';
 import { CornerFlags } from './cornerFlags';
+import { Fans } from './fans';
 
 // --- STAN APLIKACJI ---
 let isFlyMode = false;
@@ -30,6 +31,7 @@ const lighting = new Lighting(scene, renderer);
 lighting.loadSky('assets/env/overcast_soil_puresky_2k.hdr');
 const postfx = new PostFX(renderer, scene, camera);
 const cornerFlags = new CornerFlags(scene);
+const fans = new Fans(scene);
 
 // --- PUNKTY WIDOKOWE (TELEPORTACJA) ---
 interface Viewpoint {
@@ -344,6 +346,7 @@ window.addEventListener('keydown', (e) => {
     case 'KeyC': keys.down = true; break;
     case 'KeyL': toggleLighting(); break;
     case 'KeyV': toggleMode(); break;
+    case 'KeyK': toggleFans(); break;
     case 'Digit1': setViewpoint(0); break;
     case 'Digit2': setViewpoint(1); break;
     case 'Digit3': setViewpoint(2); break;
@@ -377,6 +380,13 @@ function toggleLighting() {
   if (label) label.textContent = lighting.isNight ? 'Noc (Jupitery)' : 'Dzień';
 }
 
+function toggleFans() {
+  fans.setVisible(!fans.visible);
+  document.getElementById('btn-fans')?.classList.toggle('active', fans.visible);
+  const label = document.getElementById('fans-label');
+  if (label) label.textContent = fans.visible ? 'Kibice: tak' : 'Kibice: nie';
+}
+
 function toggleMode() {
   isFlyMode = !isFlyMode;
   const icon = document.getElementById('mode-icon');
@@ -397,6 +407,7 @@ if (import.meta.env.DEV) {
   (window as any).__toggleLighting = toggleLighting;
   (window as any).__setViewpoint = setViewpoint;
   (window as any).__toggleMode = toggleMode;
+  (window as any).__toggleFans = toggleFans;
   (window as any).__setCam = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {
     camera.position.set(x, y, z);
     controls.object.position.set(x, y, z);
@@ -449,6 +460,7 @@ if (import.meta.env.DEV) {
 // Podpięcie przycisków HUD
 document.getElementById('btn-light')?.addEventListener('click', toggleLighting);
 document.getElementById('btn-mode')?.addEventListener('click', toggleMode);
+document.getElementById('btn-fans')?.addEventListener('click', toggleFans);
 document.querySelectorAll('.vp-btn').forEach(btn => {
   btn.addEventListener('click', (e) => {
     const target = e.currentTarget as HTMLElement;
@@ -587,6 +599,7 @@ function animate() {
 
   lighting.update(clock.getElapsedTime());
   cornerFlags.update(clock.getElapsedTime());
+  fans.update(clock.getElapsedTime());
   postfx.render(delta);
 }
 

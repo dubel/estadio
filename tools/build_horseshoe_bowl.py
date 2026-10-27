@@ -336,6 +336,24 @@ SOUTH_ADS = [(-28.0, 0, 6.0, 1.5), (-39.0, 1, 6.0, 1.5), (-50.0, 2, 6.0, 1.5), (
              (-133.5, 8, 7.0, 1.3)]
 CROWN_ADS_GRID = (2, 5)                    # jak w generate_stadium_textures.py
 CROWN_AD_BOTTOM = 2.4                      # dolna krawędź tablicy nad koroną
+# Bandy na murawie (widok_z_galery.jpg, transmisja ŁKS – Cracovia 5.03.2012, zdjecia/mecz_lks_cracovia_2012):
+# ok. 3.5 m od linii bocznej Galery i za bramką południową, rdzawe plecy z trójkątnymi podpórkami.
+# Przy trybunie głównej i za bramką północną (blacha, sektor gości) kadry nie pokazują band: pominięte.
+# Linia: (początek, kierunek, bandy) — boisko po prawej od kierunku. Kolejność od północy z kadrów,
+# uzupełniona powtórzeniami do długości linii; szerokości 6 m (ZINA, 1908: 3 m).
+PITCH_BOARD_H, PITCH_BOARD_Z0, PITCH_BOARD_GAP, PITCH_BOARD_PROP = 0.9, 0.06, 0.05, 0.55
+PITCH_BOARD_W = {'zina': 3.0, '1908': 3.0}
+PITCH_BOARD_LINES = [
+    ((37.5, 47.0), (0.0, -1.0), ['retsat', 'verasport', 'zina', 'zina', 'colorit', 'tmobile', 'zina', 'zina',
+                                 'ekstraklasa', 'colorit', 'tmobile', 'ekstraklasa', 'colorit', 'tmobile',
+                                 'colorit', 'zina', 'zina', 'lkslodz', '1908', 'lkslodz']),
+    ((27.0, -56.0), (-1.0, 0.0), ['lkslodz', '1908', 'lkslodz', 'tmobile', 'zina', 'zina', 'ekstraklasa',
+                                  'tmobile', 'lkslodz', '1908', 'lkslodz']),
+]
+# Atlas ads_pitch.png: (wiersz z 8, u0, szerokość w u) — jak PITCH_AD_SLOTS w generate_stadium_textures.py
+PITCH_AD_SLOTS = {'retsat': (0, 0.0, 1.0), 'verasport': (1, 0.0, 1.0), 'colorit': (2, 0.0, 1.0),
+                  'tmobile': (3, 0.0, 1.0), 'ekstraklasa': (4, 0.0, 1.0), 'lkslodz': (5, 0.0, 1.0),
+                  'zina': (6, 0.0, 0.5), '1908': (6, 0.5, 0.5), 'rust': (7, 0.0, 1.0)}
 
 
 def _obox(bm, center, size, yaw=0.0, pitch=0.0):
@@ -936,54 +954,48 @@ def _flat(name, color, roughness):
     return mat
 
 
-def build_fan_banners(col, mats):
+def build_pitch_boards(col, mats):
     """
-    Tworzy kibicowskie banery i historyczne graffiti wzdłuż prostej wschodniej ("Galera").
+    Bandy reklamowe na murawie (PITCH_BOARD_LINES): blacha na trójkątnych podpórkach od strony trybuny,
+    lico z atlasu ads_pitch.png ku boisku, tył i krawędzie rdzawe. Bryły, bo kolizje Octree są jednostronne.
     """
-    bm = bmesh.new()
-    BX = R_TRACK_OUT - 0.03  # przed ogrodzeniem Galery (banery wieszane na siatce)
-    BY_START = -36.0
-    BY_END = 36.0
-    BZ_BOT = 0.2
-    BZ_TOP = 1.3
-    
-    # Czoło od strony boiska (widok z murawy i Trybuny Głównej ku Galerze)
-    pts_front = [
-        (BX - 0.02, BY_END,   BZ_BOT),
-        (BX - 0.02, BY_START, BZ_BOT),
-        (BX - 0.02, BY_START, BZ_TOP),
-        (BX - 0.02, BY_END,   BZ_TOP)
-    ]
-    f_front = bm.faces.new([bm.verts.new(p) for p in pts_front])
-    uv_layer = bm.loops.layers.uv.verify()
-    for loop in f_front.loops:
-        u = (BY_END - loop.vert.co.y) / (BY_END - BY_START)
-        v = (loop.vert.co.z - BZ_BOT) / (BZ_TOP - BZ_BOT)
-        loop[uv_layer].uv = (u, v)
-
-    # Tył od strony korony trybuny Galera
-    pts_back = [
-        (BX + 0.02, BY_START, BZ_BOT),
-        (BX + 0.02, BY_END,   BZ_BOT),
-        (BX + 0.02, BY_END,   BZ_TOP),
-        (BX + 0.02, BY_START, BZ_TOP)
-    ]
-    f_back = bm.faces.new([bm.verts.new(p) for p in pts_back])
-    for loop in f_back.loops:
-        u = (loop.vert.co.y - BY_START) / (BY_END - BY_START)
-        v = (loop.vert.co.z - BZ_BOT) / (BZ_TOP - BZ_BOT)
-        loop[uv_layer].uv = (u, v)
-        
-    mesh_b = bpy.data.meshes.new("Banery_Kibicowskie_Galera_Mesh")
-    bm.normal_update()
-    bm.to_mesh(mesh_b)
-    bm.free()
-    
-    obj_b = bpy.data.objects.new("Banery_Kibicowskie_Galera", mesh_b)
-    if mats and 'fan_banners' in mats:
-        obj_b.data.materials.append(mats['fan_banners'])
-    col.objects.link(obj_b)
-    return obj_b
+    bm, bm_s = bmesh.new(), bmesh.new()
+    uv = bm.loops.layers.uv.verify()
+    rows_n = 8
+    mu, mv = 2 / 1024, 2 / (rows_n * 160)                   # odsunięcie UV od krawędzi slotu
+    for (x0, y0), (dx, dy), boards in PITCH_BOARD_LINES:
+        n = mathutils.Vector((dy, -dx, 0.0))                   # normalna ku boisku: boisko po prawej od kierunku linii
+        right = mathutils.Vector((-n.y, n.x, 0.0))             # prawa strona patrzącego z boiska
+        s = 0.0
+        for key in boards:
+            w = PITCH_BOARD_W.get(key, 6.0)
+            c = mathutils.Vector((x0 + dx * (s + w / 2), y0 + dy * (s + w / 2), PITCH_BOARD_Z0 + PITCH_BOARD_H / 2))
+            s += w + PITCH_BOARD_GAP
+            board = _obox(bm, c, (0.03, w - PITCH_BOARD_GAP, PITCH_BOARD_H), yaw=math.atan2(n.y, n.x))
+            row, u0, du = PITCH_AD_SLOTS[key]
+            v1 = 1.0 - row / rows_n
+            v0 = v1 - 1.0 / rows_n
+            rrow = PITCH_AD_SLOTS['rust'][0]
+            for f in {f for v in board['verts'] for f in v.link_faces}:
+                front = f.normal.dot(n) > 0.9
+                for loop in f.loops:
+                    p = loop.vert.co - c
+                    t = 0.5 + p.dot(right) / (w - PITCH_BOARD_GAP)
+                    h = p.z / PITCH_BOARD_H + 0.5
+                    if front:
+                        loop[uv].uv = (u0 + mu + t * (du - 2 * mu), v0 + mv + h * (v1 - v0 - 2 * mv))
+                    else:
+                        loop[uv].uv = (t, 1.0 - (rrow + 1 - h) / rows_n)
+            for side in (-(w / 2 - 0.5), w / 2 - 0.5):        # podpórki: zastrzał od górnej krawędzi do gruntu
+                base = c + right * side - n * 0.03
+                top = mathutils.Vector((base.x, base.y, PITCH_BOARD_Z0 + PITCH_BOARD_H - 0.08))
+                foot = base - n * PITCH_BOARD_PROP
+                foot.z = 0.02
+                low = mathutils.Vector((base.x, base.y, 0.02))
+                _beam(bm_s, top, foot, 0.03, 0.03)
+                _beam(bm_s, low, foot, 0.03, 0.03)
+    _finish_mesh(col, bm, "Bandy_Boisko", [mats['ads_pitch']])
+    _finish_mesh(col, bm_s, "Bandy_Boisko_Podporki", [mats['metal']])
 
 
 def build_scoreboard(col, mats):
