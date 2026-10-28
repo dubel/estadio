@@ -11,6 +11,7 @@ okolicy nie wymaga sieci).
 import io
 import json
 import os
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -39,10 +40,18 @@ def _get(url, data=None):
         return r.read()
 
 
-def overpass(query, date=None):
+def overpass(query, date=None, attempts=6):
+    """Zapytanie Overpass; serwer bywa przeciążony (502/504/429) — ponowienie z rosnącym odstępem."""
+    import time
     settings = "[out:json][timeout:240]" + (f'[date:"{date}"]' if date else "")
     body = urllib.parse.urlencode({"data": f"{settings};{query}"}).encode()
-    return json.loads(_get(OVERPASS, body))["elements"]
+    for k in range(attempts):
+        try:
+            return json.loads(_get(OVERPASS, body))["elements"]
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 502, 503, 504) or k == attempts - 1:
+                raise
+            time.sleep(15 * 2 ** k)
 
 
 def _ways(elements, tags):
@@ -81,6 +90,17 @@ def fetch_drogi():
     els = overpass(f'node[highway=street_lamp][support=high_mast]({bbox});out;')
     _save("maszty_oswietleniowe.json", [{"id": e["id"], "tags": e.get("tags", {}),
                                          "geometry": [[round(e["lat"], 7), round(e["lon"], 7)]]} for e in els], None)
+
+
+def fetch_kolej():
+    """Tory i perony Łodzi Kaliskiej w stanie z 2013 r. (pociągi na peronach, tools/build_kaliska.py)."""
+    bbox = ",".join(map(str, BBOX))
+    els = overpass(f'(way[railway=rail]({bbox});way[railway=platform]({bbox});way[public_transport=platform][train]({bbox}););'
+                   'out geom tags;', ARCHIVE_DATE)
+    ways = [{"id": e["id"], "tags": {k: v for k, v in e["tags"].items()
+                                     if k in ("railway", "service", "ref", "name", "usage", "public_transport")},
+             "geometry": [[round(g["lat"], 7), round(g["lon"], 7)] for g in e["geometry"]]} for e in els]
+    _save("kolej_2013.json", ways, ARCHIVE_DATE)
 
 
 def _save(name, ways, date):
@@ -128,4 +148,5 @@ if __name__ == "__main__":
     fetch_buildings()
     fetch_estakada()
     fetch_drogi()
+    fetch_kolej()
     fetch_ortho()

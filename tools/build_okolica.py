@@ -61,6 +61,8 @@ NEW_AFTER_2012 = {
     1210952385, 1210952397,                             # wiaty peronowe Łodzi Kaliskiej (nowe, ok. 2020)
 }
 SKIP_TYPES = {"roof", "construction", "ruins"}
+# budynki Łodzi Kaliskiej modelowane szczegółowo w tools/build_kaliska.py (dworzec, pawilon, nastawnia)
+KALISKA_IDS = {101005080, 1422906400, 101005230, 133400716}
 
 TALL_M = 20.0                       # od tej wysokości elewacja bloku z wielkiej płyty
 FACADES = {                         # tekstura, kafel (szerokość, wysokość) [m]
@@ -110,7 +112,7 @@ def to_latlon(x, y):
 
 
 # --- Materiały ---
-def _material(name, color=None, image=None, roughness=0.9, vertex_tint=False, factor=None):
+def _material(name, color=None, image=None, roughness=0.9, vertex_tint=False, factor=None, alpha=False):
     """Principled BSDF: kolor stały albo tekstura; vertex_tint mnoży przez atrybut koloru „Col” (COLOR_0),
     factor — przez stały kolor (eksporter glTF zapisuje go jako baseColorFactor)."""
     mat = bpy.data.materials.new(name)
@@ -123,6 +125,9 @@ def _material(name, color=None, image=None, roughness=0.9, vertex_tint=False, fa
         tex = nodes.new('ShaderNodeTexImage')
         tex.image = bpy.data.images.load(os.path.join(TEX_DIR, image))
         base = tex.outputs['Color']
+        if alpha:                                   # przezroczystość z kanału alfa (glTF: alphaMode MASK)
+            links.new(tex.outputs['Alpha'], bsdf.inputs['Alpha'])
+            mat.blend_method = "CLIP"
     elif color:
         bsdf.inputs['Base Color'].default_value = (*color, 1.0)
     if vertex_tint:
@@ -217,9 +222,9 @@ def _in_model_area(c):
 def select_buildings():
     """[(osm_id, obrys, wysokość, rodzaj)] — stan z 2012 r."""
     now = [w for w in _load_ways("budynki_2026.json")
-           if w["id"] not in NEW_AFTER_2012 and w["tags"].get("building") not in SKIP_TYPES]
+           if w["id"] not in NEW_AFTER_2012 | KALISKA_IDS and w["tags"].get("building") not in SKIP_TYPES]
     old = _load_ways("budynki_2013.json")
-    now_ids = {w["id"] for w in now} | NEW_AFTER_2012
+    now_ids = {w["id"] for w in now} | NEW_AFTER_2012 | KALISKA_IDS
     rings_now = [_ring(w) for w in now]
     cents_now = [_centroid(r) for r in rings_now]
     out = [(w["id"], r, _height(w["tags"])) for w, r in zip(now, rings_now)]
@@ -524,6 +529,8 @@ def build_okolica():
     build_buildings(col)
     build_estakada(col)
     build_lamps(col)
+    from build_kaliska import build_kaliska        # build_kaliska importuje ten moduł
+    build_kaliska(col)
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=OUT_PATH, export_format='GLB', export_apply=True, export_yup=True,
                               export_extras=True)

@@ -1117,6 +1117,69 @@ def generate_underpass_graffiti_texture():
     img.convert("RGB").filter(ImageFilter.GaussianBlur(0.6)).save(os.path.join(TEXTURES_DIR, "graffiti_przejscie.png"))
 
 
+KALISKA_FACADE_M = (6.0, 8.0)           # kaliska_elewacja.png: moduł elewacji (szerokość, wysokość) [m]
+KALISKA_GLASS_M = 3.0                   # kaliska_szklo.png: kafel przeszklenia [m]
+TRAIN_TEX_M = 21.0                      # pociag_pr.png: długość wagonu [m]
+
+
+def generate_kaliska_textures():
+    """Dworzec Łódź Kaliska (zdjecia/kaliska_commons: Wikimedia Commons 2005–2015, wyłącznie wzór): elewacja z kremowego
+    tynku z pasami okien w turkusowych ramach, przeszklenie portalu i świetlika (turkusowe szprosy na niebieskawym
+    szkle), napis „ŁÓDŹ KALISKA” na dach (alfa), bok zespołu trakcyjnego w barwach Przewozów Regionalnych z 2012 r."""
+    rng = np.random.default_rng(1994)
+    teal, cream = (38, 128, 122), (226, 220, 200)
+    # elewacja: 6 × 8 m (64 px/m): cokół, okna parteru 2,6 m, gzyms, okna piętra 1,8 m, attyka
+    W, H = 384, 512
+    im = Image.new("RGB", (W, H), cream)
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, H - 32, W, H], fill=(150, 146, 136))
+    for (y0, y1) in ((H - 32 - 166, H - 40), (H - 32 - 166 - 64 - 116, H - 32 - 166 - 64)):
+        d.rectangle([24, y0, W - 24, y1], fill=teal)
+        for k in range(4):
+            x0 = 30 + k * (W - 60) // 4
+            x1 = 30 + (k + 1) * (W - 60) // 4 - 6
+            d.rectangle([x0, y0 + 6, x1, y1 - 6], fill=(70, 96, 112))
+            d.rectangle([x0, y0 + 6, x1, y0 + (y1 - y0) // 3], fill=(96, 124, 138))      # odbicie nieba
+    d.rectangle([0, H - 32 - 166 - 30, W, H - 32 - 166 - 18], fill=(206, 200, 182))      # gzyms
+    arr = np.asarray(im, float) + rng.normal(0, 4, (H, W, 3))
+    Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).save(os.path.join(TEXTURES_DIR, "kaliska_elewacja.png"))
+    # przeszklenie: kafel 3 m, szprosy co 1 m i rygle co 1,5 m
+    N = 192
+    im = Image.new("RGB", (N, N), (92, 132, 150))
+    d = ImageDraw.Draw(im)
+    for k in range(N):
+        t = k / N
+        d.line([(0, k), (N, k)], fill=(int(120 - 40 * t), int(156 - 36 * t), int(170 - 30 * t)))
+    for x in range(0, N, 64):
+        d.rectangle([x, 0, x + 5, N], fill=teal)
+    for y in range(0, N, 96):
+        d.rectangle([0, y, N, y + 5], fill=teal)
+    im.save(os.path.join(TEXTURES_DIR, "kaliska_szklo.png"))
+    # napis na dach: niebieskie litery z ciemniejszym konturem, tło przezroczyste
+    im = Image.new("RGBA", (1024, 128), (24, 40, 110, 0))
+    d = ImageDraw.Draw(im)
+    d.text((512, 66), "ŁÓDŹ KALISKA", font=ImageFont.truetype("/usr/share/fonts/noto/NotoSans-Black.ttf", 104),
+           fill=(24, 40, 110, 255), anchor="mm", stroke_width=2, stroke_fill=(12, 22, 70, 255))
+    im.save(os.path.join(TEXTURES_DIR, "kaliska_napis.png"))
+    # bok wagonu 21 m × 4 m (48 px/m): biały pudło, czerwony pas dolny, ciemne okna, szare podwozie, drzwi
+    W, H = 1008, 192
+    im = Image.new("RGB", (W, H), (236, 236, 232))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 150, W, H], fill=(60, 60, 64))                 # podwozie
+    d.rectangle([0, 122, W, 150], fill=(196, 24, 36))              # czerwony pas
+    d.rectangle([0, 0, W, 14], fill=(150, 152, 156))               # dach
+    for x0 in range(40, W - 60, 74):                               # okna
+        if any(dx - 66 < x0 < dx + 72 for dx in (300, 640)):        # nie na drzwiach
+            continue
+        d.rounded_rectangle([x0, 46, x0 + 60, 98], 6, fill=(40, 48, 58))
+    for x0 in (300, 640):                                          # drzwi
+        d.rectangle([x0, 34, x0 + 66, 150], fill=(196, 24, 36))
+        d.rectangle([x0 + 6, 44, x0 + 30, 100], fill=(40, 48, 58))
+        d.rectangle([x0 + 36, 44, x0 + 60, 100], fill=(40, 48, 58))
+    d.text((150, 112), "PRZEWOZY REGIONALNE", font=get_font(16), fill=(196, 24, 36), anchor="mm")
+    im.save(os.path.join(TEXTURES_DIR, "pociag_pr.png"))
+
+
 if __name__ == "__main__":
     generate_pitch_texture()
     generate_fascia_banner()
@@ -1142,5 +1205,6 @@ if __name__ == "__main__":
     generate_fan_flags_texture()
     generate_south_entrance_textures()
     generate_underpass_graffiti_texture()
+    generate_kaliska_textures()
     sync_to_public()
     print("Wszystkie tekstury wygenerowane i zsynchronizowane pomyślnie!")

@@ -48,6 +48,17 @@ Przy stadionie (do poprawek w modelu stadionu):
 - **Wejście południowe od Bandurskiego** (zrobione: `tools/build_south_entrance.py` — plac, ogrodzenie z prętów z bramami, banery odrysowane czcionką, kasy kontenerowe, słup ogłoszeniowy, promenada z trawnikami; brak jeszcze topoli; przejście podziemne pod Bandurskiego zrobione — zejście od promenady, tunel ze świetlówkami i graffiti ŁKS (tekstura generowana, `graffiti_przejscie.png`), wyjście po południowej stronie; wnętrze nieoświetlane słońcem, z wypalonym AO): przejście podziemne pod Bandurskiego (zielone poręcze), ogrodzenie z banerami (SWSPiZ, Lech, Hotel Boss, „Centrum biletów w Atlas Arenie”), kontenerowe kasy, słup ogłoszeniowy z zielonym daszkiem, tablice, wysokie topole; dalej Atlas Arena z ogrodzeniem z banerami i billboardem.
 - Na północ od stadionu pusty, ogrodzony plac (żwir, stare bramy z siatki) z topolami.
 
+## Łódź Kaliska (`tools/build_kaliska.py`)
+
+Wzory: zdjęcia z Wikimedia Commons z lat 2005–2015 (`zdjecia/kaliska_commons/`, CC BY / CC BY-SA, tylko lokalnie), Street View 09.2011, ortofotomapa 2012. Tekstury rysowane procedurą (`generate_kaliska_textures`), więc model nie dziedziczy licencji zdjęć.
+
+- Budynek dworca (OSM 101005080, na wschód od torów, wejście od placu z rondem na południu): kremowa bryła 8,5 m z pasami okien w turkusowych ramach, przeszklony portal z łukiem, przeszklony świetlik łukowy nad halą, niebieski napis „ŁÓDŹ KALISKA” na dachu, turkusowe daszki nad oknami.
+- Perony 1–6 z OSM 2013 (wielokąty) podniesione o 0,55 m, z czerwonawych płyt.
+- Trzy krótkie wiaty peronowe z 2012 r. odczytane z ortofotomapy (dzisiejsze długie wiaty z OSM są z ok. 2020 r.): kremowy dach na niebieskich słupach, półkoliste czoła.
+- Pawilon przy al. Unii, ceglana nastawnia przy wiadukcie Bandurskiego, turkusowa wiata dworca autobusowego.
+- Dwa elektryczne zespoły trakcyjne (2 i 3 wagony) w barwach Przewozów Regionalnych — pudła z teksturą boku, bez szczegółów czoła.
+- Brakuje: torów i trakcji (na razie tylko ortofotomapa), przejścia podziemnego dworca i kładki z wiaduktu, tablic peronowych z zegarem, wnętrza hali.
+
 ## Prywatny wariant ze Street View (`?sv`)
 
 Tekstury wieżowców (zdjęcia elewacji wyprostowane z modelu kamery panoramy), bryły Łodzi Kaliskiej, Poczta i poprawiona estakada są w wariancie otoczenia budowanym z lokalnych zrzutów Street View (`zdjecia/demo/build.sh`: `sv_textures.py`, `build_okolica_sv.py`). Zrzuty i niezaszyfrowany model nie wychodzą z komputera; publikowany jest wyłącznie szyfrogram `public/assets/okolica_sv.enc` (`tools/encrypt_asset.mjs`: PBKDF2-SHA256, 600 000 iteracji, AES-256-GCM). Strona z parametrem `?sv` pyta o hasło, zapamiętuje je w localStorage przeglądarki i deszyfruje model lokalnie (`src/private.ts`); bez hasła ładuje zwykłe otoczenie. Hasło jest tylko w `zdjecia/demo/HASLO.txt`. Każda przebudowa dodaje nowy szyfrogram (ok. 2 MB) do historii repozytorium.
