@@ -968,6 +968,92 @@ def sync_to_public():
         shutil.copy2(os.path.join(TEXTURES_DIR, name), os.path.join(pub_dir, name))
     print(f"Zsynchronizowano tekstury runtime do: {pub_dir}")
 
+SOUTH_BANNERS = ['lech', 'hotel_boss', 'centrum_biletow', 'swspiz', 'angora']   # kolejność w atlasie (2 kolumny)
+SOUTH_BANNER_SIZE = (640, 128)                                                 # baner 5 × 1 m
+
+
+def generate_south_entrance_textures():
+    """Wejście południowe od Bandurskiego (zdjecia/okolica_sv: Street View 09.2011): banery na ogrodzeniu odtworzone
+    czcionką i prostymi kształtami (zrzuty za małe na wycinanie, jak bandy), przęsło ogrodzenia z prętów (alfa)
+    i plakaty na słupie ogłoszeniowym."""
+    W, H = SOUTH_BANNER_SIZE
+    atlas = Image.new("RGB", (2 * W, 3 * H), (240, 240, 240))
+    italic = lambda s: ImageFont.truetype("/usr/share/fonts/liberation/LiberationSans-BoldItalic.ttf", s)
+    serif = lambda s: ImageFont.truetype("/usr/share/fonts/liberation/LiberationSerif-BoldItalic.ttf", s)
+
+    def canvas(key, bg):
+        k = SOUTH_BANNERS.index(key)
+        return Image.new("RGB", (W, H), bg), ((k % 2) * W, (k // 2) * H)
+
+    im, pos = canvas('lech', (12, 92, 48))
+    d = ImageDraw.Draw(im)
+    d.ellipse([20, 14, 120, 114], outline=(235, 235, 220), width=6)
+    d.text((70, 64), "L", font=serif(64), fill=(235, 235, 220), anchor="mm")
+    d.text((370, 54), "LECH", font=italic(84), fill=(250, 250, 245), anchor="mm", stroke_width=3, stroke_fill=(5, 50, 25))
+    d.text((370, 108), "PREMIUM", font=get_font(22), fill=(225, 205, 120), anchor="mm")
+    atlas.paste(im, pos)
+
+    im, pos = canvas('hotel_boss', (248, 248, 246))
+    d = ImageDraw.Draw(im)
+    d.rectangle([150, 8, 490, 92], fill=(22, 110, 60))
+    d.polygon([(290, 20), (305, 2), (320, 20), (335, 2), (350, 20)], fill=(230, 200, 60))   # korona
+    d.text((320, 58), "Hotel Boss", font=serif(54), fill=(255, 255, 255), anchor="mm")
+    d.text((320, 110), "www.hotelboss.pl", font=get_font(20), fill=(40, 90, 60), anchor="mm")
+    atlas.paste(im, pos)
+
+    im, pos = canvas('centrum_biletow', (28, 52, 140))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, W, 10], fill=(220, 30, 40))
+    d.text((320, 42), "CENTRUM BILETÓW", font=get_font(44), fill=(255, 255, 255), anchor="mm")
+    d.text((320, 82), "w Atlas Arenie", font=get_font(30), fill=(255, 255, 255), anchor="mm")
+    d.text((320, 112), "WEJŚCIE NR 1", font=get_font(18), fill=(200, 210, 240), anchor="mm")
+    atlas.paste(im, pos)
+
+    im, pos = canvas('swspiz', (26, 34, 78))
+    d = ImageDraw.Draw(im)
+    d.ellipse([12, 14, 112, 114], fill=(245, 245, 245))
+    d.rectangle([40, 44, 84, 84], outline=(26, 34, 78), width=5)
+    d.text((126, 34), "SPOŁECZNA WYŻSZA SZKOŁA", font=get_font(24), fill=(255, 255, 255), anchor="lm")
+    d.text((126, 68), "PRZEDSIĘBIORCZOŚCI I ZARZĄDZANIA", font=get_font(16), fill=(255, 255, 255), anchor="lm")
+    d.text((126, 102), "www.swspiz.pl", font=get_font(18), fill=(190, 200, 230), anchor="lm")
+    d.rectangle([500, 26, 628, 100], fill=(236, 222, 190))
+    d.text((564, 50), "Bezpłatne", font=get_font(22), fill=(30, 30, 50), anchor="mm")
+    d.text((564, 78), "studia", font=get_font(22), fill=(30, 30, 50), anchor="mm")
+    atlas.paste(im, pos)
+
+    im, pos = canvas('angora', (250, 250, 250))
+    d = ImageDraw.Draw(im)
+    d.rectangle([4, 4, W - 5, H - 5], outline=(60, 60, 60), width=3)
+    d.text((320, 64), "ANGORA", font=serif(80), fill=(40, 40, 40), anchor="mm")
+    atlas.paste(im, pos)
+    atlas.save(os.path.join(TEXTURES_DIR, "banery_poludnie.png"))
+
+    # Przęsło ogrodzenia z pionowych prętów co 12 cm (kafel 2 × 2 m), dwie poprzeczki; reszta przezroczysta
+    N = 512
+    fence = Image.new("RGBA", (N, N), (112, 116, 118, 0))
+    d = ImageDraw.Draw(fence)
+    steel = (112, 116, 118, 255)
+    for x in range(8, N, 31):
+        d.rectangle([x, 0, x + 3, N], fill=steel)
+    for y in (18, N - 30):
+        d.rectangle([0, y, N, y + 9], fill=steel)
+    fence.save(os.path.join(TEXTURES_DIR, "ogrodzenie_pretowe.png"))
+
+    # Plakaty na słupie ogłoszeniowym: obwód 3,5 m × wysokość 2,4 m, naklejki w kilku warstwach
+    rng = np.random.default_rng(11)
+    posters = Image.new("RGB", (700, 480), (205, 200, 185))
+    d = ImageDraw.Draw(posters)
+    palette = [(220, 60, 50), (240, 200, 40), (40, 90, 170), (245, 245, 240), (30, 30, 30), (90, 160, 80),
+               (230, 120, 40), (180, 60, 140)]
+    for _ in range(40):
+        w, h = rng.integers(90, 220), rng.integers(110, 260)
+        x, y = rng.integers(-40, 700), rng.integers(-40, 480)
+        c = palette[rng.integers(len(palette))]
+        d.rectangle([x, y, x + w, y + h], fill=c)
+        d.rectangle([x + 10, y + 12, x + w - 10, y + 12 + h // 5], fill=tuple(255 - v for v in c))
+    posters.filter(ImageFilter.GaussianBlur(0.8)).save(os.path.join(TEXTURES_DIR, "slup_plakaty.png"))
+
+
 if __name__ == "__main__":
     generate_pitch_texture()
     generate_fascia_banner()
@@ -991,5 +1077,6 @@ if __name__ == "__main__":
     generate_crown_ads_texture()
     generate_pitch_ads_texture()
     generate_fan_flags_texture()
+    generate_south_entrance_textures()
     sync_to_public()
     print("Wszystkie tekstury wygenerowane i zsynchronizowane pomyślnie!")

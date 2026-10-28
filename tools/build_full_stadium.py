@@ -40,6 +40,7 @@ from build_seats import place_seats, seat_material, seats_in_row
 from build_floodlight_mast import build_floodlight_mast
 from build_surroundings import build_surroundings
 from build_east_exterior import build_east_exterior
+from build_south_entrance import build_south_entrance
 from bake_lighting import bake_ambient_occlusion
 from build_entrances import build_entrances
 from build_horseshoe_bowl import (
@@ -351,6 +352,7 @@ def assemble_full_stadium():
     print("--- 5. Generowanie Otoczenia (teren, al. Unii, tory, Atlas Arena, drzewa) ---")
     build_surroundings(col_surroundings, mats, holes=dugout_pits(-45.0, GRANDSTAND_LENGTH / 2.0 + GRANDSTAND_CENTER_Y))
     build_east_exterior(col_surroundings, mats)
+    build_south_entrance(col_surroundings, mats)
 
     # Zapis pliku roboczego .blend
     prepare_meshes_for_export()
