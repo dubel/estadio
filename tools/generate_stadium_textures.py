@@ -1180,6 +1180,44 @@ def generate_kaliska_textures():
     im.save(os.path.join(TEXTURES_DIR, "pociag_pr.png"))
 
 
+TRACK_TEX_M = (3.0, 2.4)                # tory.png: szerokość podsypki × okres wzdłuż toru [m] (4 podkłady co 0,6 m)
+
+
+def generate_track_textures():
+    """Podsypka z tłucznia z betonowymi podkładami (kafel 3 × 2,4 m) i tablica peronowa (biała, granatowy napis)."""
+    rng = np.random.default_rng(57)
+    W, H = 192, 154                                         # 64 px/m
+    arr = rng.normal(118, 18, (H, W, 1)) * np.array([1.0, 0.97, 0.92])
+    arr += rng.normal(0, 6, (H, W, 3))
+    arr[:, :10] *= 0.8                                       # brzegi podsypki ciemniejsze
+    arr[:, -10:] *= 0.8
+    for k in range(4):                                       # podkłady 2,6 × 0,25 m
+        y0 = int(k * H / 4 + 8)
+        arr[y0:y0 + 16, 13:W - 13] = np.array((150, 148, 142)) + rng.normal(0, 5, (16, W - 26, 3))
+        arr[y0 + 14:y0 + 16, 13:W - 13] *= 0.7
+    arr[:, 50:54] *= 0.6                                     # rdza pod szynami
+    arr[:, W - 54:W - 50] *= 0.6
+    Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).save(os.path.join(TEXTURES_DIR, "tory.png"))
+
+    im = Image.new("RGB", (512, 128), (245, 245, 242))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, 511, 127], outline=(20, 36, 90), width=8)
+    d.line([(200, 8), (200, 120)], fill=(20, 36, 90), width=5)
+    d.text((104, 64), "peron", font=get_font(44), fill=(20, 36, 90), anchor="mm")
+    d.text((356, 64), "ŁÓDŹ KALISKA", font=get_font(40), fill=(20, 36, 90), anchor="mm")
+    im.save(os.path.join(TEXTURES_DIR, "tablica_peronowa.png"))
+    im = Image.new("RGB", (128, 128), (30, 30, 34))
+    d = ImageDraw.Draw(im)
+    d.ellipse([6, 6, 122, 122], fill=(248, 248, 244))
+    for k in range(12):
+        a = math.radians(k * 30)
+        d.line([(64 + 50 * math.sin(a), 64 - 50 * math.cos(a)), (64 + 56 * math.sin(a), 64 - 56 * math.cos(a))],
+               fill=(20, 20, 20), width=4)
+    d.line([(64, 64), (64 + 26, 64 - 30)], fill=(20, 20, 20), width=6)       # 10:10
+    d.line([(64, 64), (64 - 40, 64 - 18)], fill=(20, 20, 20), width=4)
+    im.save(os.path.join(TEXTURES_DIR, "zegar_peronowy.png"))
+
+
 if __name__ == "__main__":
     generate_pitch_texture()
     generate_fascia_banner()
@@ -1206,5 +1244,6 @@ if __name__ == "__main__":
     generate_south_entrance_textures()
     generate_underpass_graffiti_texture()
     generate_kaliska_textures()
+    generate_track_textures()
     sync_to_public()
     print("Wszystkie tekstury wygenerowane i zsynchronizowane pomyślnie!")

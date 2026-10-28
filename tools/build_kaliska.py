@@ -6,7 +6,9 @@ tekstury rysowane procedurą (generate_kaliska_textures), nie wycinane ze zdję�
   od strony placu (południe), przeszklony świetlik łukowy nad halą, napis „ŁÓDŹ KALISKA” na dachu,
 - perony z OSM 2013 (wielokąty) podniesione o PLATFORM_H, trzy krótkie wiaty z 2012 r. (ortofotomapa) z łukowymi czołami,
 - pawilon przy al. Unii, ceglana nastawnia przy wiadukcie, turkusowa wiata dworca autobusowego,
-- dwa elektryczne zespoły trakcyjne w barwach Przewozów Regionalnych na torach przy peronach.
+- dwa elektryczne zespoły trakcyjne w barwach Przewozów Regionalnych na torach przy peronach (skośne czoła z szybą),
+- tory z OSM 2013: podsypka z podkładami (tekstura) i szyny, sieć trakcyjna (słupy z wysięgnikiem, przewód jezdny),
+  tablice peronowe z zegarem.
 Układ stadionu: X — wschód, Y — północ, metry, początek w środku boiska.
 """
 import math
@@ -16,7 +18,7 @@ import bmesh
 import mathutils
 
 import build_okolica as bo
-from generate_stadium_textures import KALISKA_FACADE_M, KALISKA_GLASS_M, TRAIN_TEX_M
+from generate_stadium_textures import KALISKA_FACADE_M, KALISKA_GLASS_M, TRAIN_TEX_M, TRACK_TEX_M
 
 STATION, PAVILION, NASTAWNIA, BUS_CANOPY = 101005080, 101005230, 133400716, 103270453
 STATION_H, PORTAL_W, PORTAL_D, PORTAL_H = 8.5, 12.0, 4.0, 7.5
@@ -30,6 +32,15 @@ CANOPY_W, CANOPY_TOP = 8.0, PLATFORM_H + 3.8
 # pociągi: punkt na torze (środek składu) i liczba wagonów
 TRAINS = [((141.0, -25.0), 3), ((160.5, 5.0), 2)]
 CAR_L, CAR_W, CAR_H, CAR_GAP = TRAIN_TEX_M, 2.9, 4.0, 0.8
+NOSE_L = 1.6                                        # skos czoła wagonu sterowniczego
+# tory: podsypka (szerokość, wierzch), szyny (rozstaw osi, przekrój), krok próbkowania osi
+BALLAST_W, BALLAST_Z = TRACK_TEX_M[0], 0.05
+GAUGE, RAIL_W, RAIL_H = 1.50, 0.07, 0.16
+TRACK_STEP = 4.0
+# sieć trakcyjna: słup co MAST_STEP z boku toru (odstęp od osi), przewód jezdny na WIRE_Z
+MAST_STEP, MAST_OFF, MAST_H, WIRE_Z = 55.0, 2.6, 7.6, 5.6
+MAST_CLEAR = 2.3                                    # minimalna odległość słupa od osi innego toru
+SIGN_POLE_H = 3.4
 
 
 def _obb(ring):
@@ -129,6 +140,13 @@ def _mats():
         'train': bo._material("Mat_Pociag_PR", image="pociag_pr.png", roughness=0.45),
         'train_end': bo._material("Mat_Pociag_Czolo", color=(0.78, 0.10, 0.14), roughness=0.45),
         'train_roof': bo._material("Mat_Pociag_Dach", color=(0.55, 0.56, 0.58), roughness=0.6),
+        'windscreen': bo._material("Mat_Pociag_Szyba", color=(0.06, 0.08, 0.10), roughness=0.15),
+        'ballast': bo._material("Mat_Tory_Podsypka", image="tory.png", roughness=0.95),
+        'rail': bo._material("Mat_Tory_Szyny", color=(0.36, 0.33, 0.31), roughness=0.5),
+        'mast': bo._material("Mat_Trakcja_Slupy", color=(0.40, 0.42, 0.40), roughness=0.6),
+        'wire': bo._material("Mat_Trakcja_Przewod", color=(0.20, 0.22, 0.20), roughness=0.5),
+        'board': bo._material("Mat_Tablica_Peronowa", image="tablica_peronowa.png", roughness=0.5),
+        'clock': bo._material("Mat_Zegar_Peronowy", image="zegar_peronowy.png", roughness=0.5),
     }
 
 
@@ -280,8 +298,129 @@ def build_trains(m, M):
             m.face("Pociagi", M['train'], [(*a, z0), (*b, z0), (*b, z1), (*a, z1)], [(0, 0), (1, 0), (1, 1), (0, 1)])
             m.face("Pociagi", M['train'], [(*cc, z0), (*d, z0), (*d, z1), (*cc, z1)], [(0, 0), (1, 0), (1, 1), (0, 1)])
             m.face("Pociagi_Dach", M['train_roof'], [(*a, z1), (*b, z1), (*cc, z1), (*d, z1)])
-            m.face("Pociagi_Czolo", M['train_end'], [(*d, z0), (*a, z0), (*a, z1), (*d, z1)])
-            m.face("Pociagi_Czolo", M['train_end'], [(*b, z0), (*cc, z0), (*cc, z1), (*b, z1)])
+            for end, (p0, p1), sgn in ((k == 0, (d, a), -1), (k == cars - 1, (b, cc), 1)):
+                if not end:
+                    m.face("Pociagi_Czolo", M['train_end'], [(*p0, z0), (*p1, z0), (*p1, z1), (*p0, z1)])
+                    continue
+                # czoło: pion do 1,6 m, wyżej skos cofnięty o NOSE_L z szybą, dach skrócony
+                back = (-ax[0] * sgn * NOSE_L, -ax[1] * sgn * NOSE_L)
+                q0, q1 = (p0[0] + back[0], p0[1] + back[1]), (p1[0] + back[0], p1[1] + back[1])
+                zm = 1.6
+                m.face("Pociagi_Czolo", M['train_end'], [(*p0, z0), (*p1, z0), (*p1, zm), (*p0, zm)])
+                m.face("Pociagi_Szyba", M['windscreen'], [(*p0, zm), (*p1, zm), (*q1, z1), (*q0, z1)])
+                for pa, qa in ((p0, q0), (p1, q1)):                  # trójkąty boczne skosu
+                    m.face("Pociagi_Czolo", M['train_end'], [(*pa, zm), (*qa, z1), (*pa, z1)])
+                m.face("Pociagi_Dach", M['train_roof'], [(*q0, z1), (*q1, z1), (*p1, z1), (*p0, z1)])
+
+
+def _track_lines():
+    return [[bo.to_stadium(*g) for g in w["geometry"]] for w in bo._load_ways("kolej_2013.json")
+            if w["tags"].get("railway") == "rail" and len(w["geometry"]) >= 2]
+
+
+def _ribbon(m, key, mat, pts, off0, off1, z, v_scale=None):
+    """Pas wzdłuż polilinii pts między przesunięciami off0, off1 (w lewo od kierunku), na wysokości z."""
+    acc = 0.0
+    prev = None
+    for i, p in enumerate(pts):
+        a, b = pts[max(0, i - 1)], pts[min(len(pts) - 1, i + 1)]
+        L = math.dist(a, b) or 1.0
+        n = (-(b[1] - a[1]) / L, (b[0] - a[0]) / L)
+        if i:
+            acc += math.dist(pts[i - 1], p)
+        cur = ((p[0] + n[0] * off0, p[1] + n[1] * off0), (p[0] + n[0] * off1, p[1] + n[1] * off1), acc)
+        if prev:
+            v0, v1 = (prev[2] / v_scale, cur[2] / v_scale) if v_scale else (0, 1)
+            m.face(key, mat, [(*prev[0], z), (*prev[1], z), (*cur[1], z), (*cur[0], z)],
+                   [(0, v0), (1, v0), (1, v1), (0, v1)])
+        prev = cur
+
+
+def build_tracks(m, M):
+    """Podsypka z podkładami (tekstura wzdłuż toru) i dwie szyny (wierzch i boki) dla każdego toru z OSM 2013."""
+    for line in _track_lines():
+        pts = bo._resample(line, TRACK_STEP)
+        if len(pts) < 2:
+            continue
+        _ribbon(m, "Tory_Podsypka", M['ballast'], pts, BALLAST_W / 2, -BALLAST_W / 2, BALLAST_Z, TRACK_TEX_M[1])
+        for side in (-1, 1):
+            o = side * GAUGE / 2
+            zt = BALLAST_Z + RAIL_H
+            _ribbon(m, "Tory_Szyny", M['rail'], pts, o + RAIL_W / 2, o - RAIL_W / 2, zt)
+            for e in (o + RAIL_W / 2, o - RAIL_W / 2):                 # boki szyny: pionowe pasy
+                acc_prev = None
+                for i, p in enumerate(pts):
+                    a, b = pts[max(0, i - 1)], pts[min(len(pts) - 1, i + 1)]
+                    L = math.dist(a, b) or 1.0
+                    q = (p[0] - (b[1] - a[1]) / L * e, p[1] + (b[0] - a[0]) / L * e)
+                    if acc_prev:
+                        m.face("Tory_Szyny", M['rail'], [(*acc_prev, BALLAST_Z), (*q, BALLAST_Z), (*q, zt), (*acc_prev, zt)])
+                    acc_prev = q
+
+
+def build_catenary(m, M):
+    """Słupy trakcyjne co MAST_STEP z boku toru (strona bez sąsiedniego toru), wysięgnik nad oś, przewód jezdny
+    nad każdym torem. Słupy nie stają na międzytorzu węższym niż MAST_CLEAR ani na peronach pod wiatami."""
+    lines = _track_lines()
+    for li, line in enumerate(lines):
+        pts = bo._resample(line, TRACK_STEP)
+        if len(pts) < 2:
+            continue
+        # przewód jezdny
+        _ribbon(m, "Trakcja_Przewod", M['wire'], pts, 0.03, -0.03, WIRE_Z)
+        others = [l for k, l in enumerate(lines) if k != li]
+        s_next = MAST_STEP / 2
+        acc = 0.0
+        for i in range(1, len(pts) - 1):
+            acc += math.dist(pts[i - 1], pts[i])
+            if acc < s_next:
+                continue
+            s_next += MAST_STEP
+            a, b, p = pts[i - 1], pts[i + 1], pts[i]
+            L = math.dist(a, b)
+            n = (-(b[1] - a[1]) / L, (b[0] - a[0]) / L)
+            for side in (1, -1):
+                q = (p[0] + n[0] * side * MAST_OFF, p[1] + n[1] * side * MAST_OFF)
+                if all(math.dist(q, bo._closest(q, o)) > MAST_CLEAR for o in others if
+                       min(math.dist(q, v) for v in o[::max(1, len(o) // 20)]) < 60 or len(o) < 40):
+                    break
+            else:
+                continue
+            bm, _ = m.get("Trakcja_Slupy", M['mast'])
+            bmesh.ops.create_cube(bm, size=1.0, matrix=mathutils.Matrix.Translation((*q, (bo.BASE_Z + MAST_H) / 2)) @
+                                  mathutils.Matrix.Rotation(math.atan2(n[1], n[0]), 4, 'Z') @
+                                  mathutils.Matrix.Diagonal((0.25, 0.35, MAST_H - bo.BASE_Z, 1)))
+            # wysięgnik: od słupa nad oś toru, na wysokości przewodu + 1 m
+            mid = ((q[0] + p[0]) / 2, (q[1] + p[1]) / 2)
+            bmesh.ops.create_cube(bm, size=1.0, matrix=mathutils.Matrix.Translation((*mid, WIRE_Z + 1.0)) @
+                                  mathutils.Matrix.Rotation(math.atan2(n[1], n[0]), 4, 'Z') @
+                                  mathutils.Matrix.Diagonal((MAST_OFF + 0.4, 0.08, 0.08, 1)))
+
+
+def build_platform_signs(m, M):
+    """Tablica „peron | ŁÓDŹ KALISKA” z zegarem pod spodem na słupie, w środku każdego peronu, wzdłuż torów."""
+    for w in bo._load_ways("kolej_2013.json"):
+        if w["tags"].get("name") not in PLATFORM_NAMES:
+            continue
+        ring = bo._ring(w)
+        c = bo._centroid(ring)
+        _, ax = _track_dir(c)
+        px = (-ax[1], ax[0])
+        z0 = PLATFORM_H
+        bm, _ = m.get("Trakcja_Slupy", M['mast'])
+        bmesh.ops.create_cube(bm, size=1.0, matrix=mathutils.Matrix.Translation((*c, z0 + SIGN_POLE_H / 2)) @
+                              mathutils.Matrix.Diagonal((0.1, 0.1, SIGN_POLE_H, 1)))
+        for side in (1, -1):                                         # dwustronnie, lico wzdłuż osi toru
+            e = (px[0] * 0.06 * side, px[1] * 0.06 * side)
+            A = (c[0] - ax[0] * 1.6 * side + e[0], c[1] - ax[1] * 1.6 * side + e[1])
+            B = (c[0] + ax[0] * 1.6 * side + e[0], c[1] + ax[1] * 1.6 * side + e[1])
+            zt = z0 + SIGN_POLE_H
+            m.face("Tablice", M['board'], [(*A, zt - 0.8), (*B, zt - 0.8), (*B, zt), (*A, zt)],
+                   [(0, 0), (1, 0), (1, 1), (0, 1)])
+            A2 = (c[0] - ax[0] * 0.3 * side + e[0], c[1] - ax[1] * 0.3 * side + e[1])
+            B2 = (c[0] + ax[0] * 0.3 * side + e[0], c[1] + ax[1] * 0.3 * side + e[1])
+            m.face("Zegary", M['clock'], [(*A2, zt - 1.45), (*B2, zt - 1.45), (*B2, zt - 0.85), (*A2, zt - 0.85)],
+                   [(0, 0), (1, 0), (1, 1), (0, 1)])
 
 
 def build_kaliska(col):
@@ -293,5 +432,8 @@ def build_kaliska(col):
     build_pavilion(m, M)
     build_nastawnia(m, M)
     build_trains(m, M)
+    build_tracks(m, M)
+    build_catenary(m, M)
+    build_platform_signs(m, M)
     m.finish(col)
-    print("Łódź Kaliska: dworzec, perony, wiaty, pawilon, nastawnia, pociągi")
+    print("Łódź Kaliska: dworzec, perony, wiaty, pawilon, nastawnia, pociągi, tory, trakcja, tablice")

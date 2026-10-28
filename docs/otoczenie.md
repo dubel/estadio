@@ -56,8 +56,9 @@ Wzory: zdjęcia z Wikimedia Commons z lat 2005–2015 (`zdjecia/kaliska_commons/
 - Perony 1–6 z OSM 2013 (wielokąty) podniesione o 0,55 m, z czerwonawych płyt.
 - Trzy krótkie wiaty peronowe z 2012 r. odczytane z ortofotomapy (dzisiejsze długie wiaty z OSM są z ok. 2020 r.): kremowy dach na niebieskich słupach, półkoliste czoła.
 - Pawilon przy al. Unii, ceglana nastawnia przy wiadukcie Bandurskiego, turkusowa wiata dworca autobusowego.
-- Dwa elektryczne zespoły trakcyjne (2 i 3 wagony) w barwach Przewozów Regionalnych — pudła z teksturą boku, bez szczegółów czoła.
-- Brakuje: torów i trakcji (na razie tylko ortofotomapa), przejścia podziemnego dworca i kładki z wiaduktu, tablic peronowych z zegarem, wnętrza hali.
+- Dwa elektryczne zespoły trakcyjne (2 i 3 wagony) w barwach Przewozów Regionalnych — pudła z teksturą boku, skośne czoła z szybą.
+- Tory z OSM 2013: podsypka z podkładami (tekstura `tory.png`) i szyny; sieć trakcyjna — słupy co 55 m z wysięgnikiem (tylko tam, gdzie międzytorze na to pozwala) i przewód jezdny nad każdym torem; na każdym peronie tablica „peron | ŁÓDŹ KALISKA” z zegarem.
+- Brakuje: przejścia podziemnego dworca i kładki z wiaduktu, wnętrza hali, numerów peronów na tablicach, rozjazdów jako geometrii (tory z OSM nakładają się w rozjazdach).
 
 ## Prywatny wariant ze Street View (`?sv`)
 
