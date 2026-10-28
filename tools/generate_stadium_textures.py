@@ -434,9 +434,9 @@ def _mirror4(tile):
 
 
 def generate_east_exterior_textures():
-    """Wschód od al. Unii (zdjecia/alejaunii: Street View 2011 i DSC01675/77): trawa wału i mur ze zdjęć (z wyrównanym
-    światłem, odbicia lustrzane — okres 6 m i 4 m), brama ze zdjęcia, płot betonowy, chodnik z kostki i siatka
-    ogrodzeniowa korony: te trzy procedurą w barwach ze zdjęć."""
+    """Wschód od al. Unii (zdjecia/alejaunii: Street View 2011 i DSC01675/77; zdjecia/okolica_sv: Street View 09.2011):
+    trawa wału i mur ze zdjęć (z wyrównanym światłem, odbicia lustrzane — okres 6 m i 4 m), brama ze zdjęcia, płot
+    betonowy, chodnik z płyt i siatka ogrodzeniowa korony: te trzy procedurą w barwach ze zdjęć."""
     d = os.path.join(PHOTOS_DIR, "alejaunii")
     sv = Image.open(os.path.join(d, "screenshot-2026-10-24_00-22-15.png")).convert("RGB")
     grass = _flatten_light(sv.crop((500, 860, 1500, 1010)).resize((512, 512), Image.LANCZOS), 60)
@@ -448,29 +448,39 @@ def generate_east_exterior_textures():
 
     rng = np.random.default_rng(7)
 
-    # Płot betonowy z pionowych sztachet (screenshot-2026-10-24_00-28-36.png): przęsło 2,5 × 2,2 m, słup z lewej
+    # Płot betonowy z pionowych sztachet (screenshot-2026-10-24_00-28-36.png, okolica_sv 2011): przęsło 2,5 × 2,2 m,
+    # słup z lewej; szary beton z rdzawymi zaciekami, w prześwitach ciemna zieleń krzewów za płotem
     W, H = 512, 450
     fence = np.zeros((H, W, 3), dtype=float)
-    fence[:] = (34, 38, 30)
+    fence[:] = (46, 56, 38)
     pitch, pw = 39, 25
     for x0 in range(52, W, pitch):
-        fence[:, x0:min(x0 + pw, W)] = (118, 108, 92)
-    fence[:, :50] = (104, 98, 86)                    # słup
-    fence[H - 55:H - 8, :] = (112, 104, 90)          # belka dolna
+        fence[:, x0:min(x0 + pw, W)] = (150, 148, 140)
+    fence[:, :50] = (140, 138, 130)                  # słup
+    fence[H - 55:H - 8, :] = (144, 142, 134)         # belka dolna
+    yy, xx = np.mgrid[0:H, 0:W]
+    for _ in range(5):                               # rdzawe zacieki od dołu przęsła
+        cx, w, top = rng.uniform(60, W), rng.uniform(30, 90), rng.uniform(H * 0.45, H * 0.8)
+        a = np.clip(1 - np.abs(xx - cx) / w, 0, 1) * np.clip((yy - top) / (H - top), 0, 1) * 0.55
+        fence = fence * (1 - a[..., None]) + np.array((128, 78, 44)) * a[..., None] * (fence > 80)
     fence += rng.normal(0, 7, fence.shape)
     Image.fromarray(np.clip(fence, 0, 255).astype(np.uint8)).save(os.path.join(TEXTURES_DIR, "plot_betonowy.png"))
 
-    # Chodnik z czerwonej kostki 20 × 10 cm w wątku (DSC01675.jpg), kafel 1,2 m
-    S, bw, bh = 512, 85, 43
+    # Chodnik z szarych płyt 50 × 50 cm (okolica_sv 2011: al. Unii przy murze), kafel 2 m = 4 × 4 płyty
+    S, n = 512, 4
+    step = S // n
     paving = np.zeros((S, S, 3), dtype=float)
-    paving[:] = (146, 138, 134)
-    for row, y0 in enumerate(range(0, S, bh)):
-        for x0 in range(-(bw // 2) * (row % 2), S, bw):
-            tone = rng.normal(0, 9)
-            col = np.array((178, 116, 106)) + tone
-            paving[y0 + 2:y0 + bh - 1, max(x0 + 2, 0):max(min(x0 + bw - 1, S), 0)] = col
+    paving[:] = (92, 92, 90)                         # spoiny
+    for i in range(n):
+        for j in range(n):
+            tone = rng.normal(0, 7)
+            paving[j * step + 2:(j + 1) * step - 1, i * step + 2:(i + 1) * step - 1] = np.array((150, 149, 145)) + tone
+    yy, xx = np.mgrid[0:S, 0:S]
+    for _ in range(6):                               # ciemniejsze plamy (zabrudzenia)
+        cx, cy, r = rng.uniform(0, S), rng.uniform(0, S), rng.uniform(20, 70)
+        paving *= 1 - 0.08 * np.clip(1 - np.hypot(xx - cx, yy - cy) / r, 0, 1)[..., None]
     paving += rng.normal(0, 4, paving.shape)
-    Image.fromarray(np.clip(paving, 0, 255).astype(np.uint8)).save(os.path.join(TEXTURES_DIR, "chodnik_klinkier.png"))
+    Image.fromarray(np.clip(paving, 0, 255).astype(np.uint8)).save(os.path.join(TEXTURES_DIR, "chodnik_plyty.png"))
 
     # Siatka ogrodzeniowa korony (oczka rombowe, kafel 0,5 m); tło w kolorze drutu: mipmapy nie przyciemniają siatki
     N, step = 128, 16
@@ -702,6 +712,31 @@ def generate_facade_texture():
     save_path = os.path.join(TEXTURES_DIR, "facade_blok.png")
     Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), 'RGB').save(save_path)
     print(f"Zapisano teksturę elewacji bloku: {save_path}")
+
+
+def generate_low_facade_texture():
+    """
+    Elewacja niskiej zabudowy otoczenia (kamienice, biurowce, hale; mnożona przez kolor budynku w materiale):
+    kafel = 2 kondygnacje x 2 okna (6 m x 6,4 m), tynk z gzymsem międzykondygnacyjnym, okna z jasną ramą.
+    """
+    W = H = 256
+    rng = np.random.default_rng(12)
+    arr = np.full((H, W, 3), 218, dtype=np.float32)
+    floor_h, win_w = H // 2, W // 2
+    for f in range(2):
+        for w in range(2):
+            y0 = f * floor_h + int(floor_h * 0.25)
+            y1 = f * floor_h + int(floor_h * 0.75)
+            x0 = w * win_w + int(win_w * 0.3)
+            x1 = w * win_w + int(win_w * 0.7)
+            arr[y0 - 3:y1 + 3, x0 - 3:x1 + 3] = 240                  # rama / opaska
+            arr[y0:y1, x0:x1] = 62 + rng.uniform(-10, 22)
+            arr[y0:y1, (x0 + x1) // 2 - 1:(x0 + x1) // 2 + 1] = 200   # słupek
+        arr[f * floor_h + floor_h - 6:f * floor_h + floor_h] = 196     # gzyms
+    arr += rng.normal(0, 5, arr.shape)
+    save_path = os.path.join(TEXTURES_DIR, "facade_niska.png")
+    Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), 'RGB').save(save_path)
+    print(f"Zapisano teksturę elewacji niskiej zabudowy: {save_path}")
 
 
 # Bandy na koronie łuku południowego ze zdjęć 2012 r. (sloty 4–8 atlasu, kolejność jak SOUTH_ADS
@@ -952,6 +987,7 @@ if __name__ == "__main__":
     generate_east_exterior_textures()
     generate_fence_texture()
     generate_facade_texture()
+    generate_low_facade_texture()
     generate_crown_ads_texture()
     generate_pitch_ads_texture()
     generate_fan_flags_texture()

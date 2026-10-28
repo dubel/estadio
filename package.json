@@ -11,6 +11,7 @@
     "model:build": "blender -b --python tools/build_full_stadium.py && npm run model:optimize",
     "model:optimize": "gltf-transform optimize build/estadio_da_gruz.raw.glb public/assets/estadio_da_gruz.glb --compress meshopt --texture-compress webp --texture-size 2048 --simplify false --join false --palette false --instance false",
     "perf": "node tools/perf.mjs",
+    "okolica:build": "blender -b --python tools/build_okolica.py && gltf-transform optimize build/okolica.raw.glb public/assets/okolica.glb --compress meshopt --texture-compress webp --texture-size 4096 --simplify false --join false --palette false --instance false",
     "trees:build": "node tools/generate_trees.mjs && gltf-transform optimize build/drzewa.raw.glb public/assets/drzewa.glb --compress meshopt --texture-compress webp --texture-size 1024 --simplify false --join false --palette false --instance false"
   },
   "dependencies": {

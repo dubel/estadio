@@ -48,7 +48,7 @@ Linie boiska modelu pokrywają się z liniami widocznymi na zdjęciu. Dokładno�
 | Tunele Galery | tunel_galera.png, kolorystyka_galery_oraz_budynki_tla.png, uwaga użytkownika | dwa duże tunele przy styku z łukami, symetryczne; wcięcie o przekroju trapezu w widownię w stronę al. Unii, w głębi wylot z Przeplatanką na białym nadprożu, przed nim zwykłe ogrodzenie | Y 33–39 m i −39…−33 m, wcięcie w 10 pierwszych rzędów (u góry 6 m, dno 4,2 m), prześwit przelotu 2,6 m | średnia (wymiary) |
 | Krzesełka | widok_z_galery.jpg, 516e09e1189ce, lks05, krzeselka.png (typ krzesełka) | czerwone na Galerze, czerwone/białe w sektorze dolnym | kubełki o profilu L bez nóżek, mocowane do stopnia, oparcie przy podstopniu rzędu wyżej (`build_seats.py`); instancje GPU | średnia (rozmieszczenie kolorów) |
 | Ławki sektora górnego | widok_z_galery.jpg, uwaga użytkownika | jasne, kość słoniowa | malowane drewno (0,80; 0,76; 0,64) | średnia |
-| Panorama bloków | lks07, lks08 (kompozycja) | kierunek: za Galerą i łukiem południowym | 12 bloków, 480–900 m (`SKYLINE` w `build_surroundings.py`) | **orientacyjna** |
+| Otoczenie (budynki, estakada, grunt) | OpenStreetMap (stan obecny i 06.2013), ortofotomapa 2012 (GUGiK) | zabudowa za torami, wieżowce przy al. Włókniarzy, estakada | `tools/build_okolica.py`, opis w `docs/otoczenie.md` | wysoka (obrysy), średnia (wysokości), niska (profil estakady) |
 | Galera | ortofotomapa | od X = 43,5 m do 69 m | od 45 do 67 m + skarpa | wysoka |
 | Czoło podkowy (2010–2012) | widok_z_galery.jpg, kolorystyka_galery_oraz_budynki_tla.png, uwaga użytkownika | **bez muru i fosy**: rzędy kończą się 1–2 m przed ogrodzeniem z siatki na gruncie (lks02 z okresu żużlowego pokazuje wcześniejszy mur) | chodnik 1,5 m, pierwszy stopień 0,45 m, ogrodzenie 2,5 m (Galera), 1,2 m (łuki) | wysoka |
 | Ogrodzenie z blachy (północ) | widok_na_trybune_z_sektora_gosci.png | blacha trapezowa ocynkowana ok. 2 m, słupki z zastrzałami; prosto w poprzek za bramką północną, za nim trawa przed łukiem | Y = 62 m od trybuny głównej do łuku, dalej po czole łuku do Galery; 2 m, słupki co 2,5 m | średnia (położenie z kadru) |
@@ -122,6 +122,8 @@ Uproszczenia w modelu, żeby każdy stopień dał się przejść (podstopień po
 | HDRI Overcast Soil (Pure Sky) | [Poly Haven](https://polyhaven.com/a/overcast_soil_puresky) | CC0 | `public/assets/env/` |
 | Trawa (murawa, teren) | ambientCG | CC0 | `assets/textures/grass/` |
 | Blacha trapezowa (CorrugatedSteel005) | [ambientCG](https://ambientcg.com/a/CorrugatedSteel005) | CC0 | `assets/textures/corrugated_steel/` |
+| Obrysy budynków, przebieg estakady | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 (dane w `tools/data/osm/` na ODbL; model to Produced Work z podaniem źródła) | `public/assets/okolica.glb` |
+| Ortofotomapa 2012 | Główny Urząd Geodezji i Kartografii, [geoportal.gov.pl](https://www.geoportal.gov.pl) | dane otwarte | `assets/textures/orto_2012_okolica.jpg`, w `okolica.glb` |
 
 Autorstwo większości zdjęć jest nieznane. Przed publikacją projektu trzeba ustalić licencje albo usunąć zdjęcia z repozytorium.
 
@@ -131,7 +133,7 @@ Autorstwo większości zdjęć jest nieznane. Przed publikacją projektu trzeba 
 2. **Maszty zachodnie**: stoją na koronie zachodnich końców łuków (zdjęcia 505, 227, laczenie_trybuna_luk_poludnie.jpg). Dokładne położenie wzdłuż końca łuku i kształt konstrukcji pod nimi to przybliżenie; wysokość całkowita 46 m od gruntu założona jak dla wschodnich.
 3. **Łuk północny**: na ortofotomapie zewnętrzną część zasłaniają drzewa; model zakłada tę samą głębokość co Galera.
 4. **Okres**: model pokazuje stan z lat 2010–2012 (decyzja z 17.10.2026), stąd trawa zamiast bieżni i plastikowe krzesełka.
-6. **Panorama bloków**: pozycje i wysokości to kompozycja ze zdjęć lks07/lks08, bez pomiaru. Do zweryfikowania na mapie (rejon Karolewa / za stacją Łódź Kaliska).
+6. **Otoczenie**: dawna orientacyjna panorama bloków (`SKYLINE`) zastąpiona budynkami z OSM (`docs/otoczenie.md`). Do sprawdzenia ze zdjęciami lks07/lks08: wysokości wieżowców i profil estakady al. Włókniarzy.
 13. **Sektor gości na planie MOSiR** (`DSC01679.jpg`): sektor D leży w środku łuku północnego, ze strefami buforowymi po obu stronach; model (wg `lks16.jpg`) ma klatkę przy trybunie głównej. Plan może pochodzić z innego okresu. Na planie „Trybuna B” to prosta trybuna za bramką południową (tymczasowa).
 7. **Łuk północny (sektor gości)**: goły beton z żółtymi barierkami U i klatka gości z wysokiego czerwonego ogrodzenia (`lks16.jpg`, `lks18.jpg`, uwaga użytkownika). Rozstaw barierek i zasięg klatki (od 112° do końca łuku) to przybliżenie ze zdjęć; band na koronie brak.
 9. **Granica ogrodzeń**: wysokie ogrodzenie stoi tylko na prostej Galery, niskie na łuku południowym i na łuku północnym za blachą. Dokładnego miejsca przejścia nie ma na zdjęciach.

@@ -1,0 +1,51 @@
+// Prywatny wariant otoczenia (?sv): plik zaszyfrowany tools/encrypt_asset.mjs (PBKDF2-SHA256 + AES-256-GCM).
+// Bez hasła publikowany jest tylko szyfrogram; hasło zapamiętywane w localStorage tej przeglądarki.
+const ITERATIONS = 600000;  // jak w tools/encrypt_asset.mjs
+const STORAGE_KEY = 'estadio.sv.haslo';
+
+async function decrypt(buf: ArrayBuffer, password: string): Promise<ArrayBuffer> {
+  const bytes = new Uint8Array(buf);
+  const salt = bytes.slice(0, 16);
+  const iv = bytes.slice(16, 28);
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: ITERATIONS, hash: 'SHA-256' }, base,
+    { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, bytes.slice(28));
+}
+
+function storedPassword(): string | null {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Odszyfrowany plik albo null (brak hasła, złe hasło, brak pliku). */
+export async function loadPrivateAsset(url: string): Promise<ArrayBuffer | null> {
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  const buf = await res.arrayBuffer();
+  let password = storedPassword();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (!password) password = window.prompt('Hasło do prywatnego widoku otoczenia:');
+    if (!password) return null;
+    try {
+      const plain = await decrypt(buf, password);
+      try {
+        localStorage.setItem(STORAGE_KEY, password);
+      } catch {
+        // bez localStorage hasło trzeba podać przy każdym wejściu
+      }
+      return plain;
+    } catch {
+      password = null;
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // jw.
+      }
+    }
+  }
+  return null;
+}

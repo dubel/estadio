@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { Capsule } from 'three/examples/jsm/math/Capsule.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -8,6 +8,7 @@ import { PostFX } from './postfx';
 import { WorldCollider } from './collision';
 import { CornerFlags } from './cornerFlags';
 import { Fans } from './fans';
+import { loadPrivateAsset } from './private';
 
 // --- STAN APLIKACJI ---
 let isFlyMode = false;
@@ -470,7 +471,7 @@ document.querySelectorAll('.vp-btn').forEach(btn => {
 });
 
 // --- WCZYTYWANIE MODELU GLTF ---
-const NO_SHADOW_CASTERS = /^(Teren|Plac|Murawa|Bieznia|Slad_Biezni|Al_Unii|Tory|Panorama)/;
+const NO_SHADOW_CASTERS = /^(Teren|Plac|Murawa|Bieznia|Slad_Biezni)/;
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const fillBar = document.getElementById('progress-fill');
 const statusText = document.getElementById('loading-status');
@@ -484,7 +485,7 @@ loader.load(
     model.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
-        // Płaskie i dalekie powierzchnie nie rzucają cieni (teren, plac, murawa, bloki na horyzoncie)
+        // Płaskie powierzchnie nie rzucają cieni (teren, plac, murawa)
         mesh.castShadow = !NO_SHADOW_CASTERS.test(mesh.name);
         mesh.receiveShadow = true;
 
@@ -509,10 +510,10 @@ loader.load(
     lighting.refreshShadows();
     model.updateMatrixWorld(true);
     // Kolizje tylko z warstwy COLLIDER_LAYER: bez instancji (krzesełka — BVH widziałby jedną kopię
-    // w początku układu) i bez dalekiej panoramy bloków (rozdęłaby drzewo do kilometra).
+    // w początku układu).
     model.traverse((child) => {
       const mesh = child as THREE.Mesh;
-      if (mesh.isMesh && !(mesh as THREE.InstancedMesh).isInstancedMesh && !mesh.name.startsWith('Panorama')) {
+      if (mesh.isMesh && !(mesh as THREE.InstancedMesh).isInstancedMesh) {
         mesh.layers.enable(COLLIDER_LAYER);
       }
       if (mesh.name.startsWith('Drzewa_Pnie_Kolizje')) mesh.visible = false;
@@ -521,6 +522,7 @@ loader.load(
     octreeReady = true;
 
     loadTrees();
+    void loadSurroundings();
 
     // Gotowe
     if (fillBar) fillBar.style.width = '100%';
@@ -566,6 +568,31 @@ function loadTrees() {
     scene.add(gltf.scene);
     lighting.refreshShadows();
   });
+}
+
+// Otoczenie w stanie z 2012 r. (tools/build_okolica.py): budynki z OSM, estakada al. Włókniarzy, grunt
+// z ortofotomapy 2012. Bez kolizji i bez rzucania cieni (poza zasięgiem statycznych map cieni).
+async function loadSurroundings() {
+  // ?sv: prywatny wariant z teksturami ze Street View, tylko zaszyfrowany (src/private.ts, docs/otoczenie.md);
+  // bez hasła albo przy złym haśle zwykłe otoczenie
+  let gltf: GLTF | null = null;
+  if (new URLSearchParams(location.search).has('sv')) {
+    const plain = await loadPrivateAsset('assets/okolica_sv.enc');
+    if (plain) gltf = await loader.parseAsync(plain, '');
+  }
+  gltf ??= await loader.loadAsync('assets/okolica.glb');
+  gltf.scene.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (mesh.isMesh) {
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      // Ortofotomapa oglądana pod małym kątem: bez filtrowania anizotropowego rozmywa się tuż za placem
+      const map = (mesh.material as THREE.MeshStandardMaterial).map;
+      if (map) map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    }
+  });
+  scene.add(gltf.scene);
+  lighting.refreshShadows();
 }
 
 // --- PĘTLA RENDEROWANIA ---

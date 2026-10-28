@@ -4,6 +4,8 @@ Wschodnia strona stadionu od al. Unii Lubelskiej (zdjecia/alejaunii: Street View
 - niski szary mur z filarami wzdłuż chodnika, brama z herbem nad każdym tunelem, żółte barierki na chodniku,
 - betonowy parapet na koronie z żółtą poręczą i wysokim ogrodzeniem z siatki (wysięgniki z drutem), maszty antenowe,
 - płot betonowy ze sztachet, schody na koronę łuku północnego, żółta brama wjazdowa i kasy przy wejściu gości,
+- chodnik z szarych płyt z betonowymi kwietnikami przy krawężniku, gablota reklamowa na murze, szerokie schody
+  i dwie kasy w narożniku SE (zdjecia/okolica_sv: Street View 09.2011),
 - trawnik za murem tam, gdzie łuki odchodzą od linii muru; rdzawe bandy i szafy przy masztach wschodnich.
 Układ: X — wschód, Y — północ, metry, początek w środku boiska.
 """
@@ -31,11 +33,14 @@ SLOPE_PROFILE = [(CROWN_D, STAND_H), (WALL_X - R_TRACK_OUT, WALL_H + 0.2), (CROW
 SLOPE_TEX_M = 6.0                           # okres trawa_wal.png
 WALL_END_Y = 56.0                           # mur kończy się przy kopcach masztów; dalej płot betonowy / siatka
 FENCE_END_Y = 125.0
-SIDEWALK_X = (WALL_X + WALL_T, 78.0)
-SIDEWALK_TEX_M = 1.2
+SIDEWALK_X = (WALL_X + WALL_T, 79.3)
+SIDEWALK_TEX_M = 2.0                        # okres chodnik_plyty.png (4 × 4 płyty 50 cm)
+PLANTER_X, PLANTER_SIZE, PLANTER_EVERY = 78.5, (1.1, 2.4, 0.3), 9.0   # kwietniki przy krawężniku (środek X, wymiary, co ile m)
+POSTER_Y, POSTER_SIZE = 44.0, (2.4, 1.8)     # gablota reklamowa na murze (środek Y; szerokość, wysokość)
 PICKET_FENCE_Y = (WALL_END_Y, 91.0)
 NORTH_GATE_Y = (92.5, 98.5)
 STAIRS_ANGLE, STAIRS_W = 38.0, 3.4          # schody na koronę łuku północnego (kąt od środka łuku)
+SE_STAIRS_ANGLE, SE_STAIRS_W = -40.0, 5.0     # szerokie schody na koronę łuku południowego przy kasach SE
 STAIRS_RUN = 0.32
 GATE_W, GATE_SIDE = 3.3, 1.4                # brama z herbem i boczne przejścia (żółte furtki)
 PILLAR = 0.5
@@ -57,12 +62,13 @@ def _materials(mats):
         'wall': textured("Mat_Mur_Zewnetrzny", "mur_zewnetrzny.png"),
         'gate': textured("Mat_Brama_Al_Unii", "brama_al_unii.png", 0.7),
         'picket': textured("Mat_Plot_Betonowy", "plot_betonowy.png"),
-        'paving': textured("Mat_Chodnik_Klinkier", "chodnik_klinkier.png"),
+        'paving': textured("Mat_Chodnik_Plyty", "chodnik_plyty.png"),
         'chain': make_alpha_material("Mat_Siatka_Korony", os.path.join(TEXTURES_DIR, "siatka_ogrodzeniowa.png"), 0.6),
         'rust': seat_material("Mat_Banda_Rdza", (0.40, 0.25, 0.09)),
         'white': seat_material("Mat_Szafa_Biala", (0.80, 0.80, 0.77)),
         'kiosk': seat_material("Mat_Kasa_Szara", (0.45, 0.50, 0.55)),
         'pavement_edge': mats['concrete_dark'],
+        'poster': seat_material("Mat_Gablota_Plakat", (0.55, 0.62, 0.72)),
     }
 
 
@@ -180,7 +186,7 @@ def _crown_fence(col, mats, m):
 
 
 def _wall_and_gates(col, mats, m):
-    """Mur wzdłuż chodnika, bramy z herbem nad tunelami, chodnik z kostki i żółte barierki."""
+    """Mur wzdłuż chodnika, bramy z herbem nad tunelami, chodnik z płyt z kwietnikami, gablota i żółte barierki."""
     gate_centers = [(a + b) / 2 for a, b in GALERA_TUNNELS]
     half = GATE_W / 2 + PILLAR + GATE_SIDE + PILLAR
     gaps = [(c - half, c + half) for c in gate_centers]
@@ -221,7 +227,7 @@ def _wall_and_gates(col, mats, m):
             u0, u1 = (1.0, 0.0) if flip else (0.0, 1.0)
             _quad(bm_g, uv_g, [(xx, ya, 0.05, u0, 0), (xx, yb, 0.05, u1, 0), (xx, yb, WALL_H, u1, 1), (xx, ya, WALL_H, u0, 1)], out)
         _obox(bm_cap, ((x0 + x1) / 2, c, WALL_H + 0.05), (WALL_T, GATE_W, 0.1))
-    # chodnik z kostki wzdłuż muru; barierki z rur przed bramami (słupki co 2 m, dwie poręcze)
+    # chodnik z płyt wzdłuż muru; barierki z rur przed bramami (słupki co 2 m, dwie poręcze)
     bm_s = bmesh.new()
     uv_s = bm_s.loops.layers.uv.verify()
     sx0, sx1 = SIDEWALK_X
@@ -238,8 +244,25 @@ def _wall_and_gates(col, mats, m):
             for k in range(n + 1):
                 yy = c + dy0 + (dy1 - dy0) * k / n
                 _beam(bm_y, (rx, yy, 0.0), (rx, yy, 1.0), 0.04, 0.04)
-    for bm in (bm_p, bm_y, bm_cap):
+    # kwietniki: niskie betonowe skrzynie z trawą przy krawężniku, poza odcinkami przed bramami
+    bm_pl, bm_pg = bmesh.new(), bmesh.new()
+    px, (pw, pl, ph) = PLANTER_X, PLANTER_SIZE
+    y = -FENCE_END_Y + PLANTER_EVERY / 2
+    while y < FENCE_END_Y:
+        if not _in_gaps(y, [(a - 2.0, b + 2.0) for a, b in gaps]):
+            _obox(bm_pl, (px, y, ph / 2), (pw, pl, ph))
+            _obox(bm_pg, (px, y, ph + 0.02), (pw - 0.16, pl - 0.16, 0.04))
+        y += PLANTER_EVERY
+    # gablota reklamowa na murze od strony chodnika: rama i plakat
+    gw, gh = POSTER_SIZE
+    _obox(bm_cap, (x1 + 0.06, POSTER_Y, 0.5 + gh / 2), (0.12, gw + 0.12, gh + 0.12))
+    bm_poster = bmesh.new()
+    _obox(bm_poster, (x1 + 0.13, POSTER_Y, 0.5 + gh / 2), (0.02, gw, gh))
+    for bm in (bm_p, bm_y, bm_cap, bm_pl, bm_pg, bm_poster):
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    _finish_mesh(col, bm_pl, "Kwietniki_Al_Unii", [m['pavement_edge']])
+    _finish_mesh(col, bm_pg, "Kwietniki_Trawa", [m['grass']])
+    _finish_mesh(col, bm_poster, "Gablota_Plakat", [m['poster']])
     _finish_mesh(col, bm_w, "Mur_Zewnetrzny", [m['wall']])
     _finish_mesh(col, bm_p, "Mur_Filary", [m['wall']])
     _finish_mesh(col, bm_cap, "Bramy_Filary", [m['white']])
@@ -296,10 +319,9 @@ def _north_entrance(col, mats, m):
     _finish_mesh(col, bm_s, "Siatka_Poludnie", [mats['concrete']])
 
 
-def _stairs(col, mats, m):
-    """Betonowe schody od trawnika na koronę łuku północnego, na skarpie, z żółtymi poręczami."""
-    cy = STRAIGHT_L / 2
-    yaw = math.radians(STAIRS_ANGLE)
+def _stairs(col, mats, m, angle=STAIRS_ANGLE, width=STAIRS_W, cy=STRAIGHT_L / 2, name="Schody_Luk_Polnocny"):
+    """Betonowe schody od trawnika na koronę łuku (domyślnie północnego), na skarpie, z żółtymi poręczami."""
+    yaw = math.radians(angle)
     bm_s, bm_y = bmesh.new(), bmesh.new()
 
     def surface(d):
@@ -312,15 +334,15 @@ def _stairs(col, mats, m):
     while surface(d) > 0.05:
         z = surface(d + STAIRS_RUN) + 0.04
         r = R_TRACK_OUT + d + STAIRS_RUN / 2
-        (x, y), _ = _arc_point(r, STAIRS_ANGLE, cy)
-        _obox(bm_s, (x, y, z / 2 - 0.1), (STAIRS_RUN + 0.02, STAIRS_W, z + 0.2), yaw=yaw)
+        (x, y), _ = _arc_point(r, angle, cy)
+        _obox(bm_s, (x, y, z / 2 - 0.1), (STAIRS_RUN + 0.02, width, z + 0.2), yaw=yaw)
         d += STAIRS_RUN
         i += 1
     d_end = d
     for side in (-1, 1):
-        t = side * (STAIRS_W / 2 + 0.05)
-        p0 = _arc_point(R_TRACK_OUT + CROWN_D - 0.5, STAIRS_ANGLE, cy)[0]
-        p1 = _arc_point(R_TRACK_OUT + d_end, STAIRS_ANGLE, cy)[0]
+        t = side * (width / 2 + 0.05)
+        p0 = _arc_point(R_TRACK_OUT + CROWN_D - 0.5, angle, cy)[0]
+        p1 = _arc_point(R_TRACK_OUT + d_end, angle, cy)[0]
         off = (-math.sin(yaw) * t, math.cos(yaw) * t)
         a = (p0[0] + off[0], p0[1] + off[1], surface(CROWN_D - 0.5) + 1.0)
         b = (p1[0] + off[0], p1[1] + off[1], 1.0)
@@ -333,8 +355,24 @@ def _stairs(col, mats, m):
             _beam(bm_y, (px, py, pz - 1.0), (px, py, pz), 0.04, 0.04)
     for bm in (bm_s, bm_y):
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    _finish_mesh(col, bm_s, "Schody_Luk_Polnocny", [mats['concrete']])
-    _finish_mesh(col, bm_y, "Schody_Luk_Polnocny_Poreczy", [mats['yellow']])
+    _finish_mesh(col, bm_s, name, [mats['concrete']])
+    _finish_mesh(col, bm_y, name + "_Poreczy", [mats['yellow']])
+    return _arc_point(R_TRACK_OUT + d_end, angle, cy)[0], yaw
+
+
+def _se_entrance(col, mats, m):
+    """Narożnik SE: szerokie schody na koronę łuku południowego i dwie szare kasy przy ich podnóżu."""
+    (x, y), yaw = _stairs(col, mats, m, angle=SE_STAIRS_ANGLE, width=SE_STAIRS_W,
+                          cy=-STRAIGHT_L / 2, name="Schody_Luk_Poludniowy")
+    bm = bmesh.new()
+    out = (math.cos(yaw), math.sin(yaw))
+    side = (-math.sin(yaw), math.cos(yaw))
+    for k in (-1, 1):
+        cx, cyy = x + out[0] * 3.0 + side[0] * k * 4.5, y + out[1] * 3.0 + side[1] * k * 4.5
+        _obox(bm, (cx, cyy, 1.35), (1.2, 1.4, 2.7), yaw=yaw)
+        _obox(bm, (cx, cyy, 2.78), (1.5, 1.7, 0.12), yaw=yaw)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    _finish_mesh(col, bm, "Kasy_SE", [m['kiosk']])
 
 
 def _lawn(col, m):
@@ -396,5 +434,6 @@ def build_east_exterior(col, mats):
     _wall_and_gates(col, mats, m)
     _north_entrance(col, mats, m)
     _stairs(col, mats, m)
+    _se_entrance(col, mats, m)
     _lawn(col, m)
     _mast_fittings(col, mats, m)

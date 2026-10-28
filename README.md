@@ -41,7 +41,7 @@ Obiekt został zrekonstruowany w skali 1:1 w programie **Blender** przy użyciu 
    - Bramki z siatkami.
    - Pas dawnej bieżni (8 m) porośnięty trawą aż do ogrodzenia: model pokazuje stan z lat 2010–2012.
 
-6. **Otoczenie (stan z ortofotomapy 2013)**: teren i plac wokół stadionu, al. Unii Lubelskiej, tory przy Łodzi Kaliskiej, Atlas Arena, 96 drzew (EZ-Tree) oraz panorama bloków za torami, widoczna z trybuny głównej nad Galerą.
+6. **Otoczenie (stan z 2012 r.)**: teren i plac wokół stadionu, Atlas Arena i 96 drzew (EZ-Tree) z ortofotomapy 2013. Dalej osobny model `okolica.glb`: grunt z ortofotomapy 2012 (al. Unii, tory i perony Łodzi Kaliskiej, al. Mickiewicza), ok. 800 budynków z OpenStreetMap odfiltrowanych do stanu z 2012 r. (wieżowce za Galerą przy al. Włókniarzy) i estakada al. Włókniarzy. Szczegóły i plan: [`docs/otoczenie.md`](docs/otoczenie.md).
 
 Wymiary, kalibracja ortofotomapy, mapa zdjęć archiwalnych i otwarte pytania: [`docs/zrodla.md`](docs/zrodla.md).
 
@@ -113,6 +113,7 @@ Wygenerowany model:
 Tekstury źródłowe (wejście Blendera i `tools/generate_stadium_textures.py`) leżą w `assets/textures/`.
 
 Pomocnicze:
+- `npm run okolica:build`: otoczenie stadionu (`tools/build_okolica.py`) do `public/assets/okolica.glb`; dane OSM i ortofotomapę 2012 pobiera `python3 tools/fetch_okolica_data.py` (wynik w repozytorium).
 - `python3 tools/extract_trees_from_ortho.py`: pozycje drzew z ortofotomapy (`tools/data/drzewa_ortofoto.json`).
 - `npm run trees:build`: drzewa generowane przez [EZ-Tree](https://github.com/dgreenheck/ez-tree) (MIT; kora z Poly Haven i TextureCan, CC0) w headless Chrome (`tools/generate_trees.mjs`, odmiany w `tools/trees/generate.js`): brzoza, topola, jesion, dąb na pozycjach z ortofotomapy, instancje w `public/assets/drzewa.glb`. Pnie do kolizji są w modelu stadionu (`Drzewa_Pnie_Kolizje`, niewidoczne).
 - `blender stadion_lks_pelny.blend --python tools/add_ortho_reference.py`: ortofotomapa jako podkład 1:1 do modelowania „po śladzie”.
