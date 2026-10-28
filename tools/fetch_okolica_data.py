@@ -2,6 +2,7 @@
 Pobiera dane otoczenia stadionu (docs/otoczenie.md) do tools/data/osm/ i assets/textures/:
 - obrysy budynków z OpenStreetMap: stan obecny i stan archiwalny z 1.06.2013 (Overpass API, parametr date),
 - przebieg estakady al. Włókniarzy (stan 2013),
+- osie jezdni ulic (stan 2013) i wysokie maszty oświetleniowe (stan obecny) — rozstawienie latarni,
 - ortofotomapę z 2012 r. z Geoportalu (WMS GUGiK z wymiarem czasu) — tekstura gruntu otoczenia.
 Dane OSM: © OpenStreetMap contributors, ODbL 1.0. Ortofotomapa: GUGiK (dane otwarte).
 Uruchomienie: python tools/fetch_okolica_data.py (bez zależności poza Pillow; wynik zapisany w repo, więc build
@@ -66,6 +67,22 @@ def fetch_estakada():
     _save("estakada_wlokniarzy_2013.json", ways, ARCHIVE_DATE)
 
 
+ROAD_TYPES = "primary|secondary|tertiary|trunk|residential|unclassified"
+
+
+def fetch_drogi():
+    """Osie jezdni ulic w stanie z 2013 r. (latarnie wzdłuż nich) i wysokie maszty oświetleniowe z obecnego OSM."""
+    bbox = ",".join(map(str, BBOX))
+    els = overpass(f'way[highway~"^({ROAD_TYPES})$"]({bbox});out geom tags;', ARCHIVE_DATE)
+    ways = [{"id": e["id"], "tags": {k: v for k, v in e["tags"].items()
+                                     if k in ("highway", "lanes", "oneway", "bridge", "layer", "name", "width")},
+             "geometry": [[round(g["lat"], 7), round(g["lon"], 7)] for g in e["geometry"]]} for e in els]
+    _save("drogi_2013.json", ways, ARCHIVE_DATE)
+    els = overpass(f'node[highway=street_lamp][support=high_mast]({bbox});out;')
+    _save("maszty_oswietleniowe.json", [{"id": e["id"], "tags": e.get("tags", {}),
+                                         "geometry": [[round(e["lat"], 7), round(e["lon"], 7)]]} for e in els], None)
+
+
 def _save(name, ways, date):
     os.makedirs(OSM_DIR, exist_ok=True)
     doc = {"source": "© OpenStreetMap contributors, ODbL 1.0 (Overpass API)", "date": date or "aktualny",
@@ -110,4 +127,5 @@ def fetch_ortho(tiles=(2, 2), attempts=5):
 if __name__ == "__main__":
     fetch_buildings()
     fetch_estakada()
+    fetch_drogi()
     fetch_ortho()

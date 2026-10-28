@@ -592,6 +592,9 @@ async function loadSurroundings() {
     }
   });
   scene.add(gltf.scene);
+  lighting.trackModel(gltf.scene);
+  const lamps = gltf.scene.getObjectByName('Okolica_Latarnie');
+  if (lamps?.userData.glowice) lighting.addStreetLamps(lamps.userData.glowice as number[], 0.0);
   lighting.refreshShadows();
 }
 

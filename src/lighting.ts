@@ -80,6 +80,25 @@ function coneAlphaMap(): THREE.DataTexture {
   return tex;
 }
 
+/** Barwa lamp sodowych (ok. 2000 K, jak latarnie w projekcie mir). */
+const SODIUM = new THREE.Color(1.0, 0.52, 0.16);
+
+/** Miękka okrągła plama (alfa maleje od środka) dla świateł latarni na jezdni. */
+function poolTexture(): THREE.DataTexture {
+  const n = 64;
+  const data = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const r = Math.hypot(i - (n - 1) / 2, j - (n - 1) / 2) / ((n - 1) / 2);
+      const v = Math.pow(Math.max(0, 1 - r), 1.8) * 255;
+      data.set([v, v, v, 255], (j * n + i) * 4);
+    }
+  }
+  const tex = new THREE.DataTexture(data, n, n);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export class Lighting {
   isNight = false;
 
@@ -88,6 +107,7 @@ export class Lighting {
   private readonly glows: THREE.Sprite[] = [];
   private readonly cones: THREE.Mesh[] = [];
   private readonly emissives: TrackedEmissive[] = [];
+  private readonly nightOnly: THREE.Object3D[] = [];
   private skyTexture: THREE.Texture | null = null;
 
   constructor(private readonly scene: THREE.Scene, private readonly renderer: THREE.WebGLRenderer) {
@@ -174,12 +194,47 @@ export class Lighting {
     });
   }
 
-  /** Materiały świecące z modelu: reflektory, światło ostrzegawcze, tablica wyników. */
+  /**
+   * Latarnie uliczne (głowice w three.js, płasko [x, y, z, ...]): nocą poświata opraw (punkty z teksturą blasku)
+   * i plamy sodowego światła na jezdni. Bez prawdziwych świateł — setki lamp to setki przebiegów cieniowania.
+   */
+  addStreetLamps(heads: number[], groundY = 0.0) {
+    const n = heads.length / 3;
+    const glowGeo = new THREE.BufferGeometry();
+    glowGeo.setAttribute('position', new THREE.Float32BufferAttribute(heads, 3));
+    const glow = new THREE.Points(glowGeo, new THREE.PointsMaterial({
+      map: new THREE.TextureLoader().load('assets/textures/floodlight_glow.png'), color: SODIUM, size: 5.5,
+      transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    const pools = new THREE.InstancedMesh(
+      new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color: SODIUM, alphaMap: poolTexture(), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending,
+        depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+      }),
+      n
+    );
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) {
+      const r = (heads[i * 3 + 1] - groundY) * 1.25;          // promień plamy ~ wysokość oprawy
+      m.makeScale(r, 1, r).setPosition(heads[i * 3], groundY + 0.02, heads[i * 3 + 2]);
+      pools.setMatrixAt(i, m);
+    }
+    for (const o of [glow, pools]) {
+      o.visible = this.isNight;
+      o.frustumCulled = false;
+      this.scene.add(o);
+      this.nightOnly.push(o);
+    }
+  }
+
+  /** Materiały świecące z modelu: reflektory, światło ostrzegawcze, tablica wyników, oprawy latarni. */
   trackModel(model: THREE.Object3D) {
     const rules: [string, TrackedEmissive['day'], TrackedEmissive['night'], boolean][] = [
       ['Lamp_Glow', { color: new THREE.Color(0x222222), intensity: 0.0 }, { color: new THREE.Color(0xffffff), intensity: 25.0 }, false],
       ['Beacon', { color: new THREE.Color(0x220000), intensity: 0.2 }, { color: new THREE.Color(0xff1111), intensity: 8.0 }, true],
-      ['Board_Historic', { color: new THREE.Color(0x000000), intensity: 0.0 }, { color: new THREE.Color(0xffffff), intensity: 2.2 }, false]
+      ['Board_Historic', { color: new THREE.Color(0x000000), intensity: 0.0 }, { color: new THREE.Color(0xffffff), intensity: 2.2 }, false],
+      ['Lampa_Sodowa', { color: new THREE.Color(0x000000), intensity: 0.0 }, { color: SODIUM, intensity: 6.0 }, false]
     ];
     const seen = new Set<THREE.Material>();
     model.traverse((child) => {
@@ -224,6 +279,7 @@ export class Lighting {
     // Ukryte, nie tylko przezroczyste: GTAO rysuje normalne wszystkich widocznych obiektów
     this.glows.forEach((g) => { g.material.opacity = 0; g.visible = false; });
     this.cones.forEach((c) => (c.visible = false));
+    this.nightOnly.forEach((o) => (o.visible = false));
     this.applyEmissives();
     this.refreshShadows();
   }
@@ -242,6 +298,7 @@ export class Lighting {
       c.visible = true;
       (c.material as THREE.MeshBasicMaterial).opacity = 0.045;
     });
+    this.nightOnly.forEach((o) => (o.visible = true));
     this.applyEmissives();
     this.refreshShadows();
   }

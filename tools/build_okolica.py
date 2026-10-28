@@ -10,6 +10,8 @@ Osobny plik od modelu stadionu: doczytywany po nim w src/main.ts, bez kolizji i 
 - Estakada al. Włókniarzy (z przedłużeniem al. Jana Pawła II) wg przebiegu jezdni z OSM 2013; profil wysokości
   przyjęty (ESTAKADA_*), brak pomiaru.
 - Grunt: ortofotomapa z 2012 r. (GUGiK) z otworem na teren stadionu z modelu (SITE_HOLE).
+- Latarnie uliczne wzdłuż osi jezdni z OSM 2013 (po zewnętrznej stronie, co LAMP_STEP) i wysokie maszty z OSM;
+  pozycje głowic w extras obiektu Okolica_Latarnie (src/streetLamps.ts: nocą sodowa poświata i plamy światła).
 Układ stadionu: X — wschód (oś poprzeczna boiska), Y — północ (oś długa), metry, początek w środku boiska.
 """
 import json
@@ -78,6 +80,12 @@ ESTAKADA_DECK_T = 1.4               # grubość ustroju nośnego
 ESTAKADA_CARRIAGEWAY = 9.0          # szerokość jezdni z poboczem (oś jezdni OSM w środku)
 ESTAKADA_PIER_STEP = 30.0
 ESTAKADA_STEP = 5.0
+
+# Latarnie: (wysokość słupa, wysięg ramienia) wg rodzaju ulicy; rozstaw wzdłuż jezdni, odstęp od krawędzi jezdni
+LAMP_TYPES = {"primary": (10.0, 2.0), "trunk": (10.0, 2.0), "secondary": (9.0, 1.8), "tertiary": (9.0, 1.8),
+              "residential": (7.0, 1.2), "unclassified": (7.0, 1.2)}
+LANE_W, LAMP_STEP, LAMP_CURB, LAMP_MIN_GAP = 3.25, 32.0, 1.0, 14.0
+HIGH_MAST_H = 18.0
 
 
 # --- Geografia: WGS84 <-> układ stadionu (lokalne odwzorowanie równoodległościowe, błąd < 0.1 m na 800 m) ---
@@ -384,6 +392,103 @@ def build_estakada(col):
     print(f"Estakada: {total:.0f} m")
 
 
+# --- Latarnie uliczne ---
+def _lamp_offset(tags):
+    """Odległość latarni od osi jezdni OSM (w prawo od kierunku obrysu)."""
+    try:
+        lanes = float(tags.get("lanes", ""))
+    except ValueError:
+        lanes = 2.0 if tags.get("oneway") == "yes" or tags.get("highway") in ("primary", "trunk") else 2.0
+    if tags.get("oneway") == "yes":
+        return lanes * LANE_W / 2 + LAMP_CURB
+    return max(lanes, 2.0) * LANE_W / 2 + LAMP_CURB
+
+
+def lamp_positions(building_rings):
+    """[(x, y, kierunek ramienia (dx, dy), wysokość, wysięg)] — latarnie wzdłuż ulic z OSM 2013 i wysokie maszty."""
+    out = []
+
+    def free(p):
+        x0, x1, y0, y1 = SITE_HOLE
+        if x0 - 3 < p[0] < x1 + 1 and y0 - 3 < p[1] < y1 + 3:
+            return False
+        if math.dist(p, ATLAS_CENTER) < ATLAS_RADIUS + 3 or any(math.dist(p, q[:2]) < LAMP_MIN_GAP for q in out):
+            return False
+        return not any(math.dist(p, c) < r and _inside(p, ring) for ring, c, r in building_rings)
+
+    for w in _load_ways("drogi_2013.json"):
+        tags = w["tags"]
+        if tags.get("bridge") or tags.get("highway") not in LAMP_TYPES:
+            continue
+        h, arm = LAMP_TYPES[tags["highway"]]
+        line = [to_stadium(*g) for g in w["geometry"]]
+        if len(line) < 2:
+            continue
+        off = _lamp_offset(tags)
+        pts = _resample(line, LAMP_STEP)
+        for i, p in enumerate(pts[1:-1], 1):
+            a, b = pts[i - 1], pts[i + 1]
+            L = math.dist(a, b)
+            if L < 1e-3:
+                continue
+            right = ((b[1] - a[1]) / L, -(b[0] - a[0]) / L)
+            q = (p[0] + right[0] * off, p[1] + right[1] * off)
+            if free(q):
+                out.append((q[0], q[1], (-right[0], -right[1]), h, arm))
+    for m in _load_ways("maszty_oswietleniowe.json"):
+        q = to_stadium(*m["geometry"][0])
+        if free(q):
+            out.append((q[0], q[1], None, HIGH_MAST_H, 0.0))
+    return out
+
+
+def build_lamps(col):
+    """Słupy z wygiętym ramieniem i oprawą (spód oprawy: materiał świecący nocą), wysokie maszty z wieńcem opraw."""
+    rings = []
+    for _, ring, _ in select_buildings():
+        c = _centroid(ring)
+        rings.append((ring, c, max(math.dist(c, p) for p in ring)))
+    lamps = lamp_positions(rings)
+    steel = _material("Mat_Latarnia_Stal", color=(0.52, 0.53, 0.54), roughness=0.55)
+    glow = _material("Mat_Lampa_Sodowa", color=(0.75, 0.72, 0.62), roughness=0.4)
+    bm = bmesh.new()
+    heads = []
+
+    def tube(p0, p1, r0, r1, seg=6):
+        v = mathutils.Vector(p1) - mathutils.Vector(p0)
+        m = mathutils.Matrix.Translation((mathutils.Vector(p0) + mathutils.Vector(p1)) / 2) @ \
+            v.to_track_quat('Z', 'Y').to_matrix().to_4x4()
+        return bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r0, radius2=r1, depth=v.length,
+                                     matrix=m)['verts']
+
+    def head(x, y, z, yaw, size=(0.75, 0.32, 0.16)):
+        vs = bmesh.ops.create_cube(bm, size=1.0, matrix=mathutils.Matrix.Translation((x, y, z)) @
+                                   mathutils.Matrix.Rotation(yaw, 4, 'Z') @ mathutils.Matrix.Diagonal((*size, 1)))['verts']
+        for f in {f for v in vs for f in v.link_faces}:
+            f.material_index = 1
+        heads.append((round(x, 2), round(z - size[2] / 2, 2), round(-y, 2)))     # three.js: (X, Z, -Y)
+
+    for x, y, d, h, arm in lamps:
+        z0 = BASE_Z
+        tube((x, y, z0), (x, y, h - 0.4), 0.11, 0.06)
+        if d is None:                                                       # wysoki maszt: wieniec 4 opraw
+            for k in range(4):
+                a = math.pi / 2 * k + 0.4
+                head(x + 0.7 * math.cos(a), y + 0.7 * math.sin(a), h, a, (0.6, 0.5, 0.25))
+            continue
+        # ramię: łuk od szczytu słupa do oprawy (wysięg arm w stronę jezdni, lekko w górę)
+        prev = (x, y, h - 0.4)
+        for k in range(1, 5):
+            t = k / 4
+            p = (x + d[0] * arm * t, y + d[1] * arm * t, h - 0.4 + 0.4 * math.sin(t * math.pi / 2))
+            tube(prev, p, 0.05, 0.045, 5)
+            prev = p
+        head(prev[0] + d[0] * 0.3, prev[1] + d[1] * 0.3, prev[2] - 0.05, math.atan2(d[1], d[0]))
+    obj = _to_object(col, "Okolica_Latarnie", bm, [steel, glow])
+    obj["glowice"] = [c for p in heads for c in p]                         # extras glTF -> userData.glowice
+    print(f"Latarnie: {len(lamps)}, oprawy: {len(heads)}")
+
+
 # --- Grunt z ortofotomapy ---
 def build_ortho_ground(col):
     lat0, lon0, lat1, lon1 = ORTHO_BBOX
@@ -415,8 +520,10 @@ def build_okolica():
     build_ortho_ground(col)
     build_buildings(col)
     build_estakada(col)
+    build_lamps(col)
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=OUT_PATH, export_format='GLB', export_apply=True, export_yup=True)
+    bpy.ops.export_scene.gltf(filepath=OUT_PATH, export_format='GLB', export_apply=True, export_yup=True,
+                              export_extras=True)
     print(f"Wyeksportowano otoczenie: {OUT_PATH} ({os.path.getsize(OUT_PATH) / 1024 / 1024:.2f} MB)")
 
 
