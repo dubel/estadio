@@ -26,6 +26,9 @@ BAKE_TARGETS = [
     ("Trybuna_Podkowa", 2048),
     ("Galera_Tunele", 1024),
     ("Plac_Wokol_Stadionu", 2048),
+    ("Przejscie_Bandurskiego", 1024),
+    ("Przejscie_Bandurskiego_Strop", 512),
+    ("Przejscie_Bandurskiego_Graffiti", 1024),
 ]
 AO_DISTANCE = 8.0      # zasięg promieni AO [m]: hala pod trybuną ma 5–12 m wysokości
 SAMPLES = 64

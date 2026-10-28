@@ -37,8 +37,8 @@ def _flat_material(name, color, roughness, metallic=0.0):
 def _quad(col, name, x0, x1, y0, y1, z, mat, holes=()):
     """Prostokąt na wysokości z; holes: prostokąty (x0, x1, y0, y1) wycięte z niego (siatka komórek bez nich)."""
     bm = bmesh.new()
-    xs = sorted({x0, x1, *(h[k] for h in holes for k in (0, 1))})
-    ys = sorted({y0, y1, *(h[k] for h in holes for k in (2, 3))})
+    xs = sorted({x0, x1, *(h[k] for h in holes for k in (0, 1) if x0 < h[k] < x1)})
+    ys = sorted({y0, y1, *(h[k] for h in holes for k in (2, 3) if y0 < h[k] < y1)})
     for xa, xb in zip(xs, xs[1:]):
         for ya, yb in zip(ys, ys[1:]):
             cx, cy = (xa + xb) / 2, (ya + yb) / 2

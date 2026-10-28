@@ -26,6 +26,7 @@ import mathutils
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_surroundings import ATLAS_CENTER, ATLAS_RADIUS
+from build_south_entrance import UNDERPASS_HOLES
 from fetch_okolica_data import BBOX as ORTHO_BBOX
 from ortho_calibration import AXIS_DEG
 
@@ -499,10 +500,12 @@ def build_ortho_ground(col):
     for j in range(nv):
         for i in range(nu):
             bm.faces.new([grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]])
-    x0, x1, y0, y1 = SITE_HOLE
-    for co, no in (((x0, 0, 0), (1, 0, 0)), ((x1, 0, 0), (1, 0, 0)), ((0, y0, 0), (0, 1, 0)), ((0, y1, 0), (0, 1, 0))):
-        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no)
-    hole = [f for f in bm.faces if x0 < f.calc_center_median().x < x1 and y0 < f.calc_center_median().y < y1]
+    holes = [SITE_HOLE] + UNDERPASS_HOLES                  # teren stadionu i otwory przejścia pod Bandurskiego
+    for x0, x1, y0, y1 in holes:
+        for co, no in (((x0, 0, 0), (1, 0, 0)), ((x1, 0, 0), (1, 0, 0)), ((0, y0, 0), (0, 1, 0)), ((0, y1, 0), (0, 1, 0))):
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no)
+    hole = [f for f in bm.faces if any(x0 < f.calc_center_median().x < x1 and y0 < f.calc_center_median().y < y1
+                                       for x0, x1, y0, y1 in holes)]
     bmesh.ops.delete(bm, geom=hole, context='FACES')
     uv = bm.loops.layers.uv.new("UVMap")
     for f in bm.faces:

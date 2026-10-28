@@ -1054,6 +1054,69 @@ def generate_south_entrance_textures():
     posters.filter(ImageFilter.GaussianBlur(0.8)).save(os.path.join(TEXTURES_DIR, "slup_plakaty.png"))
 
 
+UNDERPASS_TEX_M = (16.0, 2.75)          # graffiti_przejscie.png: długość × wysokość ściany [m]
+
+
+def generate_underpass_graffiti_texture():
+    """Ściana przejścia podziemnego pod al. Bandurskiego: brudny tynk z cokołem i graffiti kibiców ŁKS (napisy
+    narysowane czcionką w stylu wrzutów: kontur, cień 3D, zacieki farby; tagi odręczną kreską). Bez cudzych zdjęć."""
+    W, H = 2048, 352
+    rng = np.random.default_rng(1908)
+    yy, xx = np.mgrid[0:H, 0:W]
+    wall = np.zeros((H, W, 3), dtype=float)
+    wall[:] = (196, 192, 180)
+    wall *= (0.92 + 0.08 * np.sin(xx / 37.0 + np.sin(yy / 23.0)))[..., None]       # nierówny tynk
+    wall[H - 60:] = (120, 118, 112)                                                 # cokół
+    wall *= (1 - 0.35 * np.clip((yy - (H - 140)) / 140, 0, 1) ** 2)[..., None]     # brud przy posadzce
+    wall += rng.normal(0, 6, wall.shape)
+    img = Image.fromarray(np.clip(wall, 0, 255).astype(np.uint8)).convert("RGBA")
+
+    black = lambda s: ImageFont.truetype("/usr/share/fonts/noto/NotoSans-Black.ttf", s)
+    cond = lambda s: ImageFont.truetype("/usr/share/fonts/noto/NotoSans-ExtraCondensedBlackItalic.ttf", s)
+    red, white, dark = (200, 24, 34), (244, 242, 236), (22, 20, 22)
+
+    def piece(text, font, cx, cy, fill, outline, shadow, angle=0.0, drips=True):
+        """Wrzut: cień 3D, gruby kontur, wypełnienie z jaśniejszym pasem, zacieki; obrócony o angle."""
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        for k in range(10, 0, -2):
+            d.text((cx + k, cy + k), text, font=font, fill=shadow, anchor="mm", stroke_width=10, stroke_fill=shadow)
+        d.text((cx, cy), text, font=font, fill=fill, anchor="mm", stroke_width=10, stroke_fill=outline)
+        box = d.textbbox((cx, cy), text, font=font, anchor="mm")
+        hi = tuple(min(255, v + 50) for v in fill)
+        band = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(band).text((cx, cy), text, font=font, fill=hi + (255,), anchor="mm")
+        mask = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(mask).rectangle([box[0], box[1], box[2], box[1] + (box[3] - box[1]) // 3], fill=255)
+        layer.paste(band, (0, 0), Image.composite(band, Image.new("RGBA", (W, H)), mask).split()[3])
+        if drips:
+            for _ in range(int((box[2] - box[0]) / 40)):
+                x = int(rng.uniform(box[0] + 10, box[2] - 10))
+                L = int(rng.uniform(12, 60))
+                d.line([(x, box[3] - 14), (x, box[3] - 14 + L)], fill=outline, width=int(rng.integers(3, 6)))
+                d.ellipse([x - 4, box[3] - 14 + L - 4, x + 4, box[3] - 14 + L + 4], fill=outline)
+        if angle:
+            layer = layer.rotate(angle, center=(cx, cy), resample=Image.BICUBIC)
+        img.alpha_composite(layer)
+
+    # pasy w barwach klubu (czerwony-biały-czerwony) przez całą ścianę nad cokołem
+    d = ImageDraw.Draw(img)
+    for k, c in enumerate((red, white, red)):
+        d.rectangle([0, H - 84 + k * 8, W, H - 77 + k * 8], fill=c + (255,))
+    piece("ŁKS", black(170), 230, 140, red, white, dark, -4)
+    piece("GALERA", cond(130), 690, 150, white, red, dark, 3)
+    piece("ŁKS ŁÓDŹ", black(90), 1160, 100, (250, 250, 250), dark, red, -2)
+    piece("1908", cond(150), 1560, 160, red, dark, (90, 10, 15), 5)
+    piece("RYCERZE WIOSNY", cond(60), 1150, 232, red, white, dark, 0, drips=False)
+    piece("ŁKS", cond(120), 1890, 140, white, red, dark, -7)
+    for _ in range(9):                                            # tagi: odręczne zygzaki markerem
+        x, y = rng.uniform(0, W), rng.uniform(40, H - 100)
+        pts = [(x + i * rng.uniform(6, 14), y + rng.uniform(-14, 14)) for i in range(int(rng.integers(5, 12)))]
+        c = [dark, (30, 60, 150), red, (20, 110, 60)][int(rng.integers(4))]
+        d.line(pts, fill=c + (230,), width=int(rng.integers(3, 6)), joint="curve")
+    img.convert("RGB").filter(ImageFilter.GaussianBlur(0.6)).save(os.path.join(TEXTURES_DIR, "graffiti_przejscie.png"))
+
+
 if __name__ == "__main__":
     generate_pitch_texture()
     generate_fascia_banner()
@@ -1078,5 +1141,6 @@ if __name__ == "__main__":
     generate_pitch_ads_texture()
     generate_fan_flags_texture()
     generate_south_entrance_textures()
+    generate_underpass_graffiti_texture()
     sync_to_public()
     print("Wszystkie tekstury wygenerowane i zsynchronizowane pomyślnie!")

@@ -234,6 +234,7 @@ export class Lighting {
       ['Lamp_Glow', { color: new THREE.Color(0x222222), intensity: 0.0 }, { color: new THREE.Color(0xffffff), intensity: 25.0 }, false],
       ['Beacon', { color: new THREE.Color(0x220000), intensity: 0.2 }, { color: new THREE.Color(0xff1111), intensity: 8.0 }, true],
       ['Board_Historic', { color: new THREE.Color(0x000000), intensity: 0.0 }, { color: new THREE.Color(0xffffff), intensity: 2.2 }, false],
+      ['Swietlowka', { color: new THREE.Color(0xe8f4ff), intensity: 3.0 }, { color: new THREE.Color(0xe8f4ff), intensity: 3.0 }, false],
       ['Lampa_Sodowa', { color: new THREE.Color(0x000000), intensity: 0.0 }, { color: SODIUM, intensity: 6.0 }, false]
     ];
     const seen = new Set<THREE.Material>();

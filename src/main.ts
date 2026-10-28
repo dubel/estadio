@@ -489,6 +489,16 @@ loader.load(
         mesh.castShadow = !NO_SHADOW_CASTERS.test(mesh.name);
         mesh.receiveShadow = true;
 
+        // Wnętrze przejścia pod Bandurskiego: światło świetlówek, nie słońca (mapa cieni tam nie sięga) —
+        // materiał nieoświetlany z wypalonym AO, ten sam w dzień i w nocy
+        const pm = mesh.material as THREE.MeshStandardMaterial;
+        if (pm?.isMeshStandardMaterial && pm.name.startsWith('Mat_Przejscie_')) {
+          mesh.material = new THREE.MeshBasicMaterial({
+            name: pm.name, map: pm.map, aoMap: pm.aoMap, aoMapIntensity: 0.45,   // AO zamkniętego tunelu prawie czarne
+            color: pm.map ? 0xd0d0cc : pm.color.clone().multiplyScalar(0.8)
+          });
+        }
+
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         mats.forEach((m) => {
           if (m && (m as THREE.MeshStandardMaterial).isMeshStandardMaterial) {

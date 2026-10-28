@@ -120,6 +120,15 @@ try {
     W.__simulateWalk(6, true);
     out.outsideX = x();
     out.outsideY = y();
+
+    // przejście pod al. Bandurskiego: zejście schodami od promenady, tunel na południe, wyjście po drugiej stronie
+    W.__setCam(-82, 1.65, 179, -100, 1.65, 179);
+    W.__simulateWalk(3, true);
+    out.underDownY = y();
+    W.__setCam(-98, -1.55, 183, -98, -1.55, 240);
+    W.__simulateWalk(6, true);
+    out.underExitZ = W.__getPlayerState().pos[2];
+    out.underExitY = y();
     return out;
   });
 
@@ -142,6 +151,9 @@ try {
   check('wejście północne: schody i brama na podest', r.entranceX > -57.4 && r.entranceY > 3.9, `x=${f(r.entranceX)} y=${f(r.entranceY)}`);
   check('przejazd północny: brama wjazdowa', r.passageX > -55 && r.passageY < 2, `x=${f(r.passageX)} y=${f(r.passageY)}`);
   check('ogrodzenie z blachy zamyka północ', r.sheetZ > -62 && r.sheetZ < -60, `z=${f(r.sheetZ)}`);
+  check('przejście pod Bandurskiego: zejście na posadzkę', Math.abs(r.underDownY + 1.55) < 0.1, `y=${f(r.underDownY)}`);
+  check('przejście pod Bandurskiego: wyjście po drugiej stronie', r.underExitZ > 212 && Math.abs(r.underExitY - 1.40) < 0.1,
+    `z=${f(r.underExitZ)} y=${f(r.underExitY)}`);
   check('teren za Galerą (bez spadania)', r.outsideX > 75 && Math.abs(r.outsideY - 1.40) < 0.1, `x=${f(r.outsideX)} y=${f(r.outsideY)}`);
 } finally {
   await browser.close();
