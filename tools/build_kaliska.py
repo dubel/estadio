@@ -8,7 +8,9 @@ tekstury rysowane procedurą (generate_kaliska_textures), nie wycinane ze zdję�
 - pawilon przy al. Unii, ceglana nastawnia przy wiadukcie, turkusowa wiata dworca autobusowego,
 - dwa elektryczne zespoły trakcyjne w barwach Przewozów Regionalnych na torach przy peronach (skośne czoła z szybą),
 - tory z OSM 2013: podsypka z podkładami (tekstura) i szyny, sieć trakcyjna (słupy z wysięgnikiem, przewód jezdny),
-  tablice peronowe z zegarem.
+  tablice peronowe z zegarem,
+- kładka dla pieszych nad al. Bandurskiego (OSM: kladka.json) na słupach, z czerwonym gzymsem i balustradą, schody
+  z kładki na plac przed dworcem i na chodniki.
 Układ stadionu: X — wschód, Y — północ, metry, początek w środku boiska.
 """
 import math
@@ -41,6 +43,10 @@ TRACK_STEP = 4.0
 MAST_STEP, MAST_OFF, MAST_H, WIRE_Z = 55.0, 2.6, 7.6, 5.6
 MAST_CLEAR = 2.3                                    # minimalna odległość słupa od osi innego toru
 SIGN_POLE_H = 3.4
+# kładka: obszar (x0, x1, y0, y1), wierzch pomostu, szerokość, grubość, rozstaw słupów, wejście schodami na plac
+FOOTBRIDGE_AREA = (175.0, 235.0, -400.0, -215.0)
+DECK_Z, DECK_W, DECK_T, DECK_PIER_STEP = 5.5, 4.0, 0.7, 12.0
+STEP_RISE, STEP_RUN, STAIR_W = 0.16, 0.32, 2.6
 
 
 def _obb(ring):
@@ -147,6 +153,11 @@ def _mats():
         'wire': bo._material("Mat_Trakcja_Przewod", color=(0.20, 0.22, 0.20), roughness=0.5),
         'board': bo._material("Mat_Tablica_Peronowa", image="tablica_peronowa.png", roughness=0.5),
         'clock': bo._material("Mat_Zegar_Peronowy", image="zegar_peronowy.png", roughness=0.5),
+        'deck': bo._material("Mat_Kladka_Beton", color=(0.62, 0.61, 0.58), roughness=0.85),
+        'deck_top': bo._material("Mat_Kladka_Nawierzchnia", image="chodnik_plyty.png", roughness=0.9,
+                                 factor=(0.80, 0.52, 0.46)),
+        'fascia': bo._material("Mat_Kladka_Gzyms", color=(0.55, 0.16, 0.12), roughness=0.7),
+        'railing': bo._material("Mat_Kladka_Balustrada", color=(0.70, 0.72, 0.72), roughness=0.5),
     }
 
 
@@ -423,6 +434,102 @@ def build_platform_signs(m, M):
                    [(0, 0), (1, 0), (1, 1), (0, 1)])
 
 
+def _box(m, key, mat, c, size, yaw):
+    bm, _ = m.get(key, mat)
+    bmesh.ops.create_cube(bm, size=1.0, matrix=mathutils.Matrix.Translation(c) @
+                          mathutils.Matrix.Rotation(yaw, 4, 'Z') @ mathutils.Matrix.Diagonal((*size, 1)))
+
+
+def build_footbridge(m, M):
+    """Pomost wzdłuż kładek z OSM (w FOOTBRIDGE_AREA): płyta z gzymsem, nawierzchnia, balustrady, słupy;
+    schody z OSM, których jeden koniec jest przy pomoście, a drugi dalej niż 3 m — od pomostu do gruntu."""
+    x0, x1, y0, y1 = FOOTBRIDGE_AREA
+    inside = lambda pts: all(x0 < p[0] < x1 and y0 < p[1] < y1 for p in pts)
+    ways = bo._load_ways("kladka.json")
+    decks = [[bo.to_stadium(*g) for g in w["geometry"]] for w in ways if w["tags"].get("highway") == "footway"]
+    decks = [d for d in decks if len(d) >= 2 and inside(d)]
+    for line in decks:
+        pts = bo._resample(line, 2.0)
+        if len(pts) < 2:
+            continue
+        _ribbon(m, "Kladka_Nawierzchnia", M['deck_top'], pts, DECK_W / 2, -DECK_W / 2, DECK_Z, 2.0)
+        _ribbon(m, "Kladka", M['deck'], pts, -DECK_W / 2, DECK_W / 2, DECK_Z - DECK_T)
+        for side in (1, -1):                                    # gzyms i balustrada po obu stronach
+            o = side * DECK_W / 2
+            prev = None
+            acc = 0.0
+            for i, p in enumerate(pts):
+                a, b = pts[max(0, i - 1)], pts[min(len(pts) - 1, i + 1)]
+                L = math.dist(a, b) or 1.0
+                q = (p[0] - (b[1] - a[1]) / L * o, p[1] + (b[0] - a[0]) / L * o)
+                if prev:
+                    m.face("Kladka_Gzyms", M['fascia'], [(*prev, DECK_Z - DECK_T), (*q, DECK_Z - DECK_T), (*q, DECK_Z + 0.15),
+                                                       (*prev, DECK_Z + 0.15)])
+                    m.face("Kladka_Balustrada", M['railing'], [(*prev, DECK_Z + 1.05), (*q, DECK_Z + 1.05),
+                                                              (*q, DECK_Z + 1.12), (*prev, DECK_Z + 1.12)])
+                    acc += math.dist(prev, q)
+                    if acc > 1.2:                               # słupki balustrady
+                        _box(m, "Kladka_Balustrada", M['railing'], (*q, DECK_Z + 0.6), (0.05, 0.05, 1.0), 0.0)
+                        acc = 0.0
+                prev = q
+        acc = DECK_PIER_STEP / 2
+        for a, b in zip(pts, pts[1:]):
+            acc += math.dist(a, b)
+            if acc >= DECK_PIER_STEP:
+                acc = 0.0
+                bm, _ = m.get("Kladka", M['deck'])
+                bmesh.ops.create_cone(bm, cap_ends=True, segments=12, radius1=0.45, radius2=0.45,
+                                      depth=DECK_Z - DECK_T - bo.BASE_Z,
+                                      matrix=mathutils.Matrix.Translation((*b, (DECK_Z - DECK_T + bo.BASE_Z) / 2)))
+    near = lambda p: min(math.dist(p, bo._closest(p, d)) for d in decks) if decks else 99.0
+    for w in ways:
+        if w["tags"].get("highway") != "steps":
+            continue
+        line = [bo.to_stadium(*g) for g in w["geometry"]]
+        if len(line) < 2 or not inside(line):
+            continue
+        top, bot = (line[0], line[-1]) if near(line[0]) < near(line[-1]) else (line[-1], line[0])
+        if near(top) > 3.0 or near(bot) < 3.0:
+            continue
+        _stairs(m, M, top, bot)
+    # wolne końce pomostu (bez kładki ani schodów obok): schody dalej w kierunku pomostu do gruntu
+    tops = [p for w in ways if w["tags"].get("highway") == "steps"
+            for p in ([bo.to_stadium(*g) for g in w["geometry"]][0], [bo.to_stadium(*g) for g in w["geometry"]][-1])]
+    for d in decks:
+        for end, prev in ((d[0], d[1]), (d[-1], d[-2])):
+            others = [o for o in decks if o is not d]
+            if any(math.dist(end, bo._closest(end, o)) < 3.0 for o in others) or \
+                    any(math.dist(end, t) < 3.0 for t in tops):
+                continue
+            L = math.dist(prev, end)
+            ax = ((end[0] - prev[0]) / L, (end[1] - prev[1]) / L)
+            run = round(DECK_Z / STEP_RISE) * STEP_RUN
+            _stairs(m, M, end, (end[0] + ax[0] * run, end[1] + ax[1] * run))
+
+
+def _stairs(m, M, top, bot):
+    """Bieg schodów od pomostu (top, wysokość DECK_Z) do gruntu (bot) z poręczami."""
+    L = math.dist(top, bot)
+    n = max(1, round(DECK_Z / STEP_RISE))
+    ax = ((bot[0] - top[0]) / L, (bot[1] - top[1]) / L)
+    yaw = math.atan2(ax[1], ax[0])
+    for i in range(n):                                      # stopnie od pomostu w dół
+        t = (i + 0.5) / n
+        z = DECK_Z - STEP_RISE * (i + 1)
+        c = (top[0] + ax[0] * L * t, top[1] + ax[1] * L * t)
+        _box(m, "Kladka_Schody", M['deck'], (*c, (z + bo.BASE_Z) / 2), (L / n + 0.02, STAIR_W, z - bo.BASE_Z), yaw)
+    for side in (1, -1):                                    # poręcze
+        o = (-ax[1] * side * STAIR_W / 2, ax[0] * side * STAIR_W / 2)
+        a = (top[0] + o[0], top[1] + o[1], DECK_Z + 1.0)
+        b = (bot[0] + o[0], bot[1] + o[1], 1.0)
+        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2)
+        ln = math.dist(a, b)
+        bm, _ = m.get("Kladka_Balustrada", M['railing'])
+        rot = (mathutils.Vector(b) - mathutils.Vector(a)).to_track_quat('X', 'Z').to_matrix().to_4x4()
+        bmesh.ops.create_cube(bm, size=1.0, matrix=mathutils.Matrix.Translation(mid) @ rot @
+                              mathutils.Matrix.Diagonal((ln, 0.05, 0.05, 1)))
+
+
 def build_kaliska(col):
     M = _mats()
     m = Meshes()
@@ -435,5 +542,6 @@ def build_kaliska(col):
     build_tracks(m, M)
     build_catenary(m, M)
     build_platform_signs(m, M)
+    build_footbridge(m, M)
     m.finish(col)
-    print("Łódź Kaliska: dworzec, perony, wiaty, pawilon, nastawnia, pociągi, tory, trakcja, tablice")
+    print("Łódź Kaliska: dworzec, perony, wiaty, pawilon, nastawnia, pociągi, tory, trakcja, tablice, kładka")

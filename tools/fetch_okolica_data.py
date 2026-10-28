@@ -103,6 +103,16 @@ def fetch_kolej():
     _save("kolej_2013.json", ways, ARCHIVE_DATE)
 
 
+def fetch_kladka():
+    """Kładka dla pieszych nad al. Bandurskiego przy Łodzi Kaliskiej ze schodami (obecny OSM: w 2013 r. kładka
+    stała, ale nie była zmapowana — zdjęcia z Wikimedia Commons z 2013 r.)."""
+    bbox = ",".join(map(str, BBOX))
+    els = overpass(f'way[highway~"^(footway|steps)$"][bridge]({bbox});out geom tags;')
+    ways = [{"id": e["id"], "tags": {k: v for k, v in e["tags"].items() if k in ("highway", "bridge", "layer")},
+             "geometry": [[round(g["lat"], 7), round(g["lon"], 7)] for g in e["geometry"]]} for e in els]
+    _save("kladka.json", ways, None)
+
+
 def _save(name, ways, date):
     os.makedirs(OSM_DIR, exist_ok=True)
     doc = {"source": "© OpenStreetMap contributors, ODbL 1.0 (Overpass API)", "date": date or "aktualny",
@@ -149,4 +159,5 @@ if __name__ == "__main__":
     fetch_estakada()
     fetch_drogi()
     fetch_kolej()
+    fetch_kladka()
     fetch_ortho()
