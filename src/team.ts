@@ -132,6 +132,8 @@ export class Player {
   private faceYaw: number | null = null;
   /** przyspieszenie (m/s²) przy sterowaniu */
   accel = 11;
+  /** mnożnik prędkości przy sterowaniu (tempo gry) */
+  pace = 1;
   /** szybkość obrotu (rad/s) */
   turnRate = 9;
   /** spoczynek w meczu */
@@ -215,7 +217,7 @@ export class Player {
       this.path = [];
       this.arrive = null;
     }
-    this.want.set(v.x, 0, v.z);
+    this.want.set(v.x * this.pace, 0, v.z * this.pace);
     this.faceYaw = faceYaw;
   }
 

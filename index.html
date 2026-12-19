@@ -30,8 +30,8 @@
     </div>
 
     <div class="hud-top-right">
-      <button id="btn-play" class="btn-icon btn-play" title="Rozegraj mecz">
-        <span>▶</span> <span id="play-label">Graj!</span>
+      <button id="btn-menu" class="btn-icon btn-play" title="Menu główne [G]">
+        <span>☰</span> <span>Menu</span>
       </button>
       <button id="btn-light" class="btn-icon" title="Przełącz oświetlenie (Dzień / Noc [L])">
         <span id="light-icon">☁️</span> <span id="light-label">Dzień</span>
@@ -61,23 +61,47 @@
         <button class="vp-btn" data-vp="6"><span class="key">7</span> Bramka & Siatka</button>
         <button class="vp-btn" data-vp="7"><span class="key">8</span> Tunel</button>
       </div>
-      <div class="hint">Kliknij ekran, aby przejąć mysz • WASD poruszanie • Spacja skok/wznoszenie • G graj • O pogoda • M dźwięk</div>
+      <div class="hint">Kliknij ekran, aby przejąć mysz • WASD poruszanie • Spacja skok/wznoszenie • G menu • O pogoda • M dźwięk</div>
       <div class="credits">Otoczenie: © OpenStreetMap contributors (ODbL) • ortofotomapa 2012: GUGiK • piłkarze: „Man Player”, RiverofCreative (CC BY 4.0), animacje Mixamo</div>
     </div>
   </div>
 
-  <div id="play-modal" class="overlay modal hidden" aria-hidden="true">
-    <div class="loader-card modal-card" role="dialog" aria-labelledby="play-title">
-      <div class="badge">ŁKS ŁÓDŹ • MECZ</div>
-      <h1 id="play-title">Graj!</h1>
-      <p class="subtitle">Wybierz mecz</p>
-      <div class="fixtures">
-        <button class="fixture" data-fixture="derby">
-          <span class="fixture-title">Derby z Widzewem</span>
-          <span class="fixture-sub">ŁKS Łódź – Widzew Łódź</span>
-        </button>
+  <!-- menu główne: zwiedzanie albo mecz (src/menu.ts) -->
+  <div id="main-menu" class="overlay menu hidden" aria-hidden="true">
+    <div class="menu-card" role="dialog" aria-labelledby="menu-title">
+      <div class="badge">ŁKS ŁÓDŹ • 1969–2012</div>
+      <h1 id="menu-title">STADION ŁKS</h1>
+      <div class="menu-paths">
+        <section class="menu-path">
+          <h2>Zwiedzanie</h2>
+          <p>Spacer i lot dronem po stadionie, punkty widokowe, pora dnia, pogoda, kibice, rozgrzewka drużyny 1997/98.</p>
+          <button id="menu-tour" class="menu-go">Zwiedzaj stadion</button>
+        </section>
+        <section class="menu-path menu-match">
+          <h2>Mecz</h2>
+          <p class="fixture-title">Derby z Widzewem</p>
+          <p class="fixture-sub">ŁKS Łódź – Widzew Łódź • I liga 1997/98 • grasz jako nr 10, Marek Saganowski</p>
+          <div class="menu-options">
+            <label>Pora <select id="opt-time"><option value="day">Dzień</option><option value="night">Wieczór (jupitery)</option></select></label>
+            <label>Pogoda <select id="opt-weather"><option value="pochmurno">Pochmurno</option><option value="upal">Upał</option><option value="mgla">Mgła</option><option value="burza">Burza</option></select></label>
+            <label>Kamera <select id="opt-camera"><option value="fp">Z oczu zawodnika</option><option value="follow">Za zawodnikiem</option><option value="tv">Telewizyjna</option></select></label>
+          </div>
+          <button id="menu-match" class="menu-go menu-go-match" data-fixture="derby">Graj</button>
+          <p class="menu-controls">Klawiatura i mysz: WASD bieg • Shift sprint • LPM strzał (przytrzymaj) • PPM podanie • F górą • R prostopadła • E przepchnięcie • Q wślizg • Spacja główka • V kamera • Esc pauza<br>
+          Pad Xbox (jak w FIFA): lewa gałka bieg • RT sprint • A podanie (w obronie pressing) • B strzał (w obronie przepchnięcie) • X górą (w obronie wślizg) • Y prostopadła • prawa gałka rozglądanie • View kamera • Menu pauza</p>
+        </section>
       </div>
-      <button id="play-cancel" class="modal-cancel">Anuluj</button>
+      <div class="credits">Otoczenie: © OpenStreetMap contributors (ODbL) • ortofotomapa 2012: GUGiK • piłkarze: „Man Player”, RiverofCreative (CC BY 4.0), animacje Mixamo • składy: 90minut.pl</div>
+    </div>
+  </div>
+
+  <!-- pauza w meczu -->
+  <div id="pause-menu" class="overlay menu hidden" aria-hidden="true">
+    <div class="menu-card menu-small">
+      <h1>Pauza</h1>
+      <button id="pause-resume" class="menu-go menu-go-match">Wróć do gry</button>
+      <button id="pause-camera" class="menu-go">Kamera: <span id="pause-camera-label">z oczu</span></button>
+      <button id="pause-quit" class="menu-go">Menu główne</button>
     </div>
   </div>
 
@@ -96,6 +120,7 @@
     <div class="mh-stamina"><div class="mh-stamina-fill"></div></div>
     <div class="mh-hint" hidden></div>
     <div class="mh-ball"></div>
+    <div class="mh-user">10</div>
   </div>
 
   <script type="module" src="/src/main.ts"></script>

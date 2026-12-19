@@ -1,4 +1,4 @@
-// Zrzuty meczu z pierwszej osoby (src/match.ts, src/fp.ts): okno „Graj!”, tunel, marsz, rząd, rozpoczęcie, gra
+// Zrzuty meczu z pierwszej osoby (src/match.ts, src/fp.ts): menu główne, tunel, marsz, rząd, rozpoczęcie, gra
 // (prowadzenie, strzał, przepchnięcie) i czas GPU (Vulkan).
 // Użycie: node tools/match_shots.mjs
 //         SV_PASSWORD="$(cat zdjecia/demo/HASLO.txt)" node tools/match_shots.mjs   (wariant ?sv, zrzuty mecz_sv_*)
@@ -19,11 +19,8 @@ await p.setViewport({ width: 1600, height: 900 });
 await p.goto(`http://localhost:3939/?scale=1${sv ? '&sv' : ''}`, { waitUntil: 'networkidle0', timeout: 120000 });
 await p.waitForFunction(() => window.__getPlayerState?.().octreeReady, { timeout: 180000 });
 await new Promise((r) => setTimeout(r, 2500));
-await p.click('#btn-play');
-await new Promise((r) => setTimeout(r, 800));
-await p.screenshot({ path: `.shots/${tag}_modal.png` });
-await p.click('.fixture[data-fixture="derby"]');
-await p.evaluate(() => { document.getElementById('hud').style.display = 'none'; });
+await p.screenshot({ path: `.shots/${tag}_menu.png` });
+await p.click('#menu-match');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shot = async (name) => p.screenshot({ path: `.shots/${tag}_${name}.png` });
 const look = (dx, dy) => p.evaluate((x, y) => window.__match().fp.look(x, y), dx, dy);
@@ -74,6 +71,19 @@ await p.keyboard.up('ShiftLeft'); await p.keyboard.up('KeyW');
 const g = await p.evaluate(() => window.__gpu(90));
 await sleep(4000);
 await shot('gra');
+// kamery: za zawodnikiem, telewizyjna; pauza
+await p.keyboard.press('KeyV');
+await sleep(1500);
+await shot('kamera_za');
+await p.keyboard.press('KeyV');
+await sleep(2500);
+await shot('kamera_tv');
+await p.keyboard.press('KeyV');
+await p.keyboard.press('Escape');
+await sleep(500);
+await shot('pauza');
+await p.click('#pause-resume');
+await sleep(300);
 // z góry: ustawienie i AI (kamera meczu wstrzymana)
 await p.evaluate(() => { const m = window.__match(); m.fp.update = () => {}; });
 for (const [name, wait] of [['z_gory', 0], ['z_gory2', 5000], ['z_gory3', 8000]]) {

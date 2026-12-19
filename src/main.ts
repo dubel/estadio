@@ -16,6 +16,9 @@ import { Match, type Fixture } from './match';
 import { Pitch } from './pitch';
 import { Ambience } from './ambience';
 import { Sfx } from './sfx';
+import { Pad, BTN } from './gamepad';
+import { Menu } from './menu';
+import { CAMERA_LABEL, type CameraMode } from './fp';
 import { WEATHERS, WEATHER_LABEL, type Weather } from './weather';
 
 // --- STAN APLIKACJI ---
@@ -372,9 +375,28 @@ function releaseKeys() {
 window.addEventListener('blur', releaseKeys);
 
 window.addEventListener('keydown', (e) => {
-  if (match.firstPerson && !e.repeat) {
-    if (e.code === 'KeyE' || e.code === 'KeyQ' || e.code === 'Space') match.fp.key(e.code);
-    if (e.code === 'Enter') match.skip();
+  // ruch: we wszystkich trybach
+  switch (e.code) {
+    case 'KeyW': keys.forward = true; break;
+    case 'KeyS': keys.backward = true; break;
+    case 'KeyA': keys.left = true; break;
+    case 'KeyD': keys.right = true; break;
+    case 'Space': keys.up = true; break;
+    case 'ShiftLeft':
+    case 'ShiftRight': keys.sprint = true; break;
+    case 'KeyC': keys.down = true; break;
+  }
+  if (appMode === 'menu') return;
+  if (appMode === 'match') {
+    // w meczu tylko klawisze meczu (bez kamer zwiedzania, pogody, drużyny pokazowej)
+    if (e.repeat) return;
+    if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
+    else if (match.paused) return;
+    else if (e.code === 'KeyV') updateCameraLabel(match.cycleCamera());
+    else if (e.code === 'Enter') match.skip();
+    else if (['KeyE', 'KeyQ', 'Space', 'KeyF', 'KeyR'].includes(e.code)) match.fp.key(e.code);
+    else if (e.code === 'KeyM') ambience.setMuted(!ambience.muted);
+    return;
   }
   switch (e.code) {
     case 'KeyW': keys.forward = true; break;
@@ -390,8 +412,7 @@ window.addEventListener('keydown', (e) => {
     case 'KeyK': toggleFans(); break;
     case 'KeyP': void toggleTeam(); break;
     case 'KeyO': cycleWeather(); break;
-    case 'KeyG': openPlayModal(); break;
-    case 'Escape': closePlayModal(); break;
+    case 'KeyG': showMainMenu(); break;
     case 'KeyM': ambience.setMuted(!ambience.muted); break;
     case 'Digit1': setViewpoint(0); break;
     case 'Digit2': setViewpoint(1); break;
@@ -465,34 +486,70 @@ async function toggleTeam() {
   if (el) el.textContent = label;
 }
 
-// --- GRAJ!: okno wyboru meczu ---
-const playModal = document.getElementById('play-modal');
+// --- MENU GŁÓWNE: zwiedzanie albo mecz; pauza w meczu ---
+type AppMode = 'menu' | 'tour' | 'match';
+let appMode: AppMode = 'menu';
+const pad = new Pad();
+const mainMenu = new Menu(document.getElementById('main-menu')!);
+const pauseMenu = new Menu(document.getElementById('pause-menu')!);
+mainMenu.onBack = () => { if (tourVisited) enterTour(); };
+pauseMenu.onBack = () => togglePause();
+let tourVisited = false;
 
-function openPlayModal() {
-  if (match.active) { endMatch(); return; }
+function showMainMenu() {
+  if (match.active) endMatch();
+  pauseMenu.hide();
+  appMode = 'menu';
   controls.unlock();
   releaseKeys();
-  playModal?.classList.remove('hidden');
-  playModal?.setAttribute('aria-hidden', 'false');
-  (playModal?.querySelector('.fixture') as HTMLElement | null)?.focus();
+  if (hud) hud.hidden = true;
+  mainMenu.show();
 }
 
-function closePlayModal() {
-  playModal?.classList.add('hidden');
-  playModal?.setAttribute('aria-hidden', 'true');
+function enterTour() {
+  mainMenu.hide();
+  appMode = 'tour';
+  if (hud) hud.hidden = false;
+  controls.enabled = true;
+  if (!tourVisited) setViewpoint(0);
+  tourVisited = true;
+  controls.lock();
+}
+
+function updateCameraLabel(m: CameraMode) {
+  const el = document.getElementById('pause-camera-label');
+  if (el) el.textContent = CAMERA_LABEL[m];
+}
+
+function togglePause() {
+  if (appMode !== 'match' || !match.active) return;
+  match.paused = !match.paused;
+  if (match.paused) {
+    releaseKeys();
+    controls.unlock();
+    updateCameraLabel(match.fp.mode);
+    pauseMenu.show();
+  } else {
+    pauseMenu.hide();
+    controls.lock();
+  }
 }
 
 async function startMatch(fixture: Fixture) {
-  closePlayModal();
+  mainMenu.hide();
+  appMode = 'match';
+  if (hud) hud.hidden = true;
   if (team.mode !== 'off') {
     team.hide();
     document.getElementById('btn-team')?.classList.remove('active');
     const el = document.getElementById('team-label');
     if (el) el.textContent = team.label;
   }
-  const label = document.getElementById('play-label');
-  if (label) label.textContent = 'Zakończ mecz';
-  document.getElementById('btn-play')?.classList.add('active');
+  // pora i pogoda z menu
+  const night = (document.getElementById('opt-time') as HTMLSelectElement).value === 'night';
+  if (lighting.isNight !== night) toggleLighting();
+  setWeather((document.getElementById('opt-weather') as HTMLSelectElement).value as Weather);
+  match.fp.setMode((document.getElementById('opt-camera') as HTMLSelectElement).value as CameraMode);
   // widok z oczu nr 10 ŁKS od ustawienia w tunelu (src/fp.ts); kursor przechwycony w geście kliknięcia
   controls.enabled = false;
   if (!controls.isLocked) controls.lock();
@@ -503,16 +560,27 @@ function endMatch() {
   // spacer dalej z miejsca, w którym stał zawodnik
   const at = camera.position.clone();
   match.stop();
+  match.paused = false;
+  pauseMenu.hide();
   controls.enabled = true;
   camera.rotation.set(0, camera.rotation.y, 0, 'YXZ');
   camera.position.set(at.x, Math.max(at.y, 1.65), at.z);
   playerCollider.start.set(at.x, camera.position.y - 1.30, at.z);
   playerCollider.end.set(at.x, camera.position.y - 0.25, at.z);
   playerVelocity.set(0, 0, 0);
-  const label = document.getElementById('play-label');
-  if (label) label.textContent = 'Graj!';
-  document.getElementById('btn-play')?.classList.remove('active');
 }
+
+document.getElementById('menu-tour')?.addEventListener('click', enterTour);
+document.getElementById('menu-match')?.addEventListener('click', (e) =>
+  void startMatch((e.currentTarget as HTMLElement).dataset.fixture as Fixture));
+document.getElementById('btn-menu')?.addEventListener('click', showMainMenu);
+document.getElementById('pause-resume')?.addEventListener('click', togglePause);
+document.getElementById('pause-camera')?.addEventListener('click', () => updateCameraLabel(match.cycleCamera()));
+document.getElementById('pause-quit')?.addEventListener('click', showMainMenu);
+// Esc zwalnia kursor bez zdarzenia klawisza: w meczu to pauza
+controls.addEventListener('unlock', () => {
+  if (appMode === 'match' && match.active && !match.paused) togglePause();
+});
 
 function toggleMode() {
   isFlyMode = !isFlyMode;
@@ -608,11 +676,7 @@ document.getElementById('btn-mode')?.addEventListener('click', toggleMode);
 document.getElementById('btn-fans')?.addEventListener('click', toggleFans);
 document.getElementById('btn-team')?.addEventListener('click', () => void toggleTeam());
 document.getElementById('btn-weather')?.addEventListener('click', cycleWeather);
-document.getElementById('btn-play')?.addEventListener('click', openPlayModal);
-document.getElementById('play-cancel')?.addEventListener('click', closePlayModal);
-playModal?.addEventListener('click', (e) => { if (e.target === playModal) closePlayModal(); });
-document.querySelectorAll<HTMLElement>('.fixture').forEach((b) =>
-  b.addEventListener('click', () => void startMatch(b.dataset.fixture as Fixture)));
+
 document.querySelectorAll('.vp-btn').forEach(btn => {
   btn.addEventListener('click', (e) => {
     const target = e.currentTarget as HTMLElement;
@@ -627,7 +691,7 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // Drużyna ŁKS 1997/98 (src/team.ts): model i klipy doczytywane przy pierwszym [P]
 const team = new Team(scene, lighting, loader);
 // Mecze („Graj!”, src/match.ts): na razie derby z Widzewem
-const match = new Match(scene, lighting, loader, camera, new Sfx(ambience), keys);
+const match = new Match(scene, lighting, loader, camera, new Sfx(ambience), keys, pad);
 const fillBar = document.getElementById('progress-fill');
 const statusText = document.getElementById('loading-status');
 const loadingOverlay = document.getElementById('loading');
@@ -697,7 +761,7 @@ loader.load(
     
     setTimeout(() => {
       loadingOverlay?.classList.add('hidden');
-      if (hud) hud.hidden = false;
+      mainMenu.show();
       measureQuality = true;
       setViewpoint(0); // Start na środku murawy
     }, 400);
@@ -773,6 +837,12 @@ function animate() {
   // Zmiana rozdzielczości tylko na początku klatki
   if (measureQuality && !fixedScale && quality.frame(rawDelta * 1000)) resize();
 
+  pad.poll();
+  mainMenu.update(pad);
+  pauseMenu.update(pad);
+  if (appMode === 'match' && pad.pressed(BTN.MENU)) togglePause();
+  if (appMode === 'match' && !match.paused && pad.pressed(BTN.VIEW)) updateCameraLabel(match.cycleCamera());
+  if (appMode === 'match' && pad.pressed(BTN.A)) match.skip();          // (A we wstępie: pominięcie)
   if (match.firstPerson) {
     // (kamerę prowadzi mecz)
   } else if (controls.isLocked) {

@@ -14,12 +14,13 @@ export class MatchHud {
   private readonly stamina = this.root.querySelector('.mh-stamina-fill') as HTMLElement;
   private readonly hint = this.root.querySelector('.mh-hint') as HTMLElement;
   private readonly marker = this.root.querySelector('.mh-ball') as HTMLElement;
-  private markerAt: number | null = -9;
+  private readonly userMarker = this.root.querySelector('.mh-user') as HTMLElement;
   private bannerLeft = 0;
   private last = { score: '', clock: '', power: -1, stamina: -1 };
 
   show(on: boolean) {
     this.root.hidden = !on;
+    if (!on) { this.marker.classList.remove('on'); this.userMarker.classList.remove('on'); }
     if (!on) this.banner.classList.remove('on');
   }
 
@@ -66,12 +67,25 @@ export class MatchHud {
     this.stamina.parentElement!.classList.toggle('low', v < 0.3);
   }
 
-  /** piłka blisko, poza kadrem: znacznik u dołu (x −1..1), null chowa */
-  setBallMarker(x: number | null) {
-    if (x === this.markerAt || (x !== null && this.markerAt !== null && Math.abs(x - this.markerAt) < 0.01)) return;
-    this.markerAt = x;
-    this.marker.classList.toggle('on', x !== null);
-    if (x !== null) this.marker.style.left = `${50 + x * 40}%`;
+  /** znacznik piłki (src/fp.ts: pointer): strzałka na krawędzi albo grot nad daleką piłką; null chowa */
+  setBallMarker(m: { x: number; y: number; angle: number; far: boolean } | null) {
+    const el = this.marker;
+    el.classList.toggle('on', m !== null);
+    if (!m) return;
+    el.classList.toggle('far', m.far);
+    el.style.left = `${(m.x * 100).toFixed(2)}%`;
+    el.style.top = `${(m.y * 100).toFixed(2)}%`;
+    // (grot w dół; strzałka obrócona w stronę piłki: kąt od „w dół” — przy krawędzi wskazuje na zewnątrz)
+    el.style.transform = `translate(-50%, ${m.far ? '-100%' : '-50%'}) rotate(${m.far ? 0 : m.angle}rad)`;
+  }
+
+  /** znacznik nad sterowanym zawodnikiem (kamery z zewnątrz) */
+  setUserMarker(m: { x: number; y: number } | null) {
+    const el = this.userMarker;
+    el.classList.toggle('on', m !== null);
+    if (!m) return;
+    el.style.left = `${(m.x * 100).toFixed(2)}%`;
+    el.style.top = `${(m.y * 100).toFixed(2)}%`;
   }
 
   setHint(text: string | null) {

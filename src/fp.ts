@@ -1,29 +1,42 @@
 import * as THREE from 'three';
 import type { Player } from './team';
+import { BTN, type Pad } from './gamepad';
 
 /**
- * Widok z pierwszej osoby w meczu: kamera w miejscu oczu sterowanego zawodnika (kość głowy z animacji, wygładzona),
- * głowa zwinięta, widać własne nogi, ręce i piłkę przy stopach. Mysz obraca spojrzenie; tułów idzie za nim, gdy gracz
- * steruje, a w trakcie wstępu (marsz w tunelu, wybiegnięcie) obraca spojrzenie razem z sobą.
- * Efekty: wstrząs kamery z „traumy” (kopnięcie, zderzenie), szersze pole widzenia w sprincie, przechył w skrętach,
- * wyraźniejsza praca rąk w biegu i przepchnięcie oburącz (proceduralnie, na kościach ramion po mikserze).
+ * Kamera meczu i wejście gracza. Trzy kamery ([V], pad: View):
+ * - z oczu (domyślna): kamera w miejscu oczu sterowanego zawodnika (kość głowy z animacji, wygładzona), głowa
+ *   schowana, widać własne nogi, ręce i piłkę przy stopach; mysz/prawa gałka obraca spojrzenie, tułów idzie za nim,
+ *   a w trakcie wstępu (marsz w tunelu, wybiegnięcie) spojrzenie obraca się razem z tułowiem;
+ * - za zawodnikiem (jak „Pro” w FIFA): kamera kilka metrów za i nad zawodnikiem, mysz obraca ją wokół niego;
+ * - telewizyjna (jak w PES): z trybuny głównej, jedzie wzdłuż linii za piłką.
+ * Ruch zawsze względem kamery. Efekty: wstrząs z „traumy” (kopnięcie, zderzenie), szersze pole widzenia w sprincie,
+ * przechył w skrętach, praca rąk w biegu i przepchnięcie oburącz (proceduralnie, na kościach ramion po mikserze).
+ * Przyciski jak w FIFA: A podanie (bez piłki: pressing), B strzał (bez piłki: główka / przepchnięcie), X górą (bez
+ * piłki: wślizg), Y prostopadła, RT sprint; klawiatura: PPM, LPM, F, R, Shift, oraz E, Q, Spacja wprost.
  */
 export interface Input {
   forward: boolean; backward: boolean; left: boolean; right: boolean; sprint: boolean;
 }
 
-/** zamiary gracza w tej klatce (wykonuje je mecz) */
+export type CameraMode = 'fp' | 'follow' | 'tv';
+export const CAMERA_MODES: CameraMode[] = ['fp', 'follow', 'tv'];
+export const CAMERA_LABEL: Record<CameraMode, string> = { fp: 'z oczu', follow: 'za zawodnikiem', tv: 'telewizyjna' };
+
+/** zamiary gracza w tej klatce (wykonuje je mecz, zależnie od tego, czy gracz ma piłkę) */
 export interface Intent {
   move: THREE.Vector3;          // kierunek ruchu (xz, długość 0..1)
   sprint: boolean;
-  shoot: number | null;         // puszczony LPM: siła 0..1
-  pass: boolean;
-  shove: boolean;
-  slide: boolean;
-  jump: boolean;
+  shoot: number | null;         // puszczony strzał (LPM, B): siła 0..1
+  pass: boolean;                // podanie po ziemi (PPM, A)
+  press: boolean;               // trzymane A/PPM bez piłki: doskok do rywala z piłką
+  lob: boolean;                 // górą / dośrodkowanie (F, X)
+  through: boolean;             // prostopadła (R, Y)
+  shove: boolean;               // E
+  slide: boolean;               // Q
+  jump: boolean;                // Spacja
 }
 
-const BASE_FOV = 72;
+const FP_FOV = 82;
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _q = new THREE.Quaternion();
@@ -34,15 +47,22 @@ const _s = new THREE.Vector3();
 
 export class FirstPerson {
   player: Player | null = null;
-  /** spojrzenie (kamera: yaw 0 patrzy w −z) */
+  mode: CameraMode = 'fp';
+  /** spojrzenie / obrót kamery (yaw 0 patrzy w −z) */
   yaw = 0;
   pitch = 0;
   /** gracz steruje (inaczej wstęp: tylko rozglądanie się) */
   control = false;
-  readonly intent: Intent = { move: new THREE.Vector3(), sprint: false, shoot: null, pass: false, shove: false, slide: false, jump: false };
-  /** naładowanie strzału 0..1 (LPM wciśnięty) */
+  readonly intent: Intent = {
+    move: new THREE.Vector3(), sprint: false, shoot: null, pass: false, press: false, lob: false, through: false,
+    shove: false, slide: false, jump: false
+  };
+  /** naładowanie strzału 0..1 (LPM / B wciśnięty) */
   charge = 0;
   private charging = false;
+  /** punkt, za którym idzie kamera telewizyjna (piłka) */
+  readonly focus = new THREE.Vector3();
+  private readonly focusNow = new THREE.Vector3();
   private readonly cam = new THREE.Vector3();
   private placed = false;
   private trauma = 0;
@@ -51,9 +71,11 @@ export class FirstPerson {
   private bodyYawPrev = 0;
   private shoveT = -1;
   private t = 0;
+  private idleLook = 0;
   private savedNear = 0.2;
   private savedFov = 65;
-  private readonly queued = { pass: false, shove: false, slide: false, jump: false };
+  private readonly queued = { pass: false, lob: false, through: false, shove: false, slide: false, jump: false };
+  private pressHeld = false;
   /** 1: zerknięcie w dół (prowadzenie piłki); tylko kamera, nie celowanie */
   glance = 0;
   private glanceNow = 0;
@@ -62,16 +84,14 @@ export class FirstPerson {
 
   attach(p: Player) {
     this.player = p;
-    p.hideHead(true);
     p.post = (dt) => this.arms(p, dt);
     this.yaw = p.yaw - Math.PI;
-    this.pitch = -0.05;
+    this.pitch = this.mode === 'fp' ? -0.05 : -0.25;
     this.bodyYawPrev = p.yaw;
     this.placed = false;
     this.savedNear = this.camera.near;
     this.savedFov = this.camera.fov;
-    this.camera.near = 0.06;
-    this.camera.updateProjectionMatrix();
+    this.applyMode();
   }
 
   detach() {
@@ -87,88 +107,181 @@ export class FirstPerson {
     this.camera.updateProjectionMatrix();
   }
 
-  // --- wejście ---
-  look(dx: number, dy: number) {
-    this.yaw -= dx * 0.0022;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0022, -1.35, 1.25);
+  setMode(m: CameraMode) {
+    if (m === this.mode) return;
+    this.mode = m;
+    this.placed = false;
+    if (m !== 'tv') this.pitch = m === 'fp' ? -0.15 : -0.25;
+    this.applyMode();
   }
 
+  cycle() {
+    this.setMode(CAMERA_MODES[(CAMERA_MODES.indexOf(this.mode) + 1) % CAMERA_MODES.length]);
+    return this.mode;
+  }
+
+  private applyMode() {
+    const fp = this.mode === 'fp';
+    this.player?.hideHead(fp);
+    this.camera.near = fp ? 0.06 : 0.2;
+    this.camera.fov = fp ? FP_FOV : this.mode === 'follow' ? 62 : 34;
+    this.camera.updateProjectionMatrix();
+  }
+
+  // --- wejście ---
+  look(dx: number, dy: number) {
+    if (this.mode === 'tv') return;
+    this.yaw -= dx * 0.0022;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0022, this.mode === 'fp' ? -1.35 : -1.0, this.mode === 'fp' ? 1.25 : 0.2);
+    this.idleLook = 0;
+  }
+
+  /** przyciski myszy: 0 strzał (ładowanie), 2 podanie / pressing */
   button(b: number, down: boolean) {
-    if (b === 0) {
-      if (down) { this.charging = true; this.charge = 0; } else if (this.charging) {
-        this.charging = false;
-        this.intent.shoot = Math.max(0.12, this.charge);
-        this.charge = 0;
-      }
-    } else if (b === 2 && down) this.queued.pass = true;
+    if (b === 0) this.chargeButton(down);
+    else if (b === 2) { if (down) this.queued.pass = true; this.pressHeld = down; }
+  }
+
+  private chargeButton(down: boolean) {
+    if (down) { this.charging = true; this.charge = 0; } else if (this.charging) {
+      this.charging = false;
+      this.intent.shoot = Math.max(0.12, this.charge);
+      this.charge = 0;
+    }
   }
 
   key(code: string) {
     if (code === 'KeyE') this.queued.shove = true;
     else if (code === 'KeyQ') this.queued.slide = true;
     else if (code === 'Space') this.queued.jump = true;
+    else if (code === 'KeyF') this.queued.lob = true;
+    else if (code === 'KeyR') this.queued.through = true;
   }
 
-  /** odczyt zamiarów na tę klatkę (potem kasowane) */
-  read(input: Input, dt: number): Intent {
+  /** odczyt zamiarów na tę klatkę (potem kasowane); `pad` po poll() */
+  read(input: Input, pad: Pad, dt: number): Intent {
     const i = this.intent;
+    // pad: prawa gałka rozgląda się, B ładuje strzał, A/X/Y zbocza
+    if (pad.connected) {
+      if (this.mode !== 'tv' && (pad.look.x || pad.look.y)) {
+        this.yaw -= pad.look.x * 2.6 * dt;
+        this.pitch = THREE.MathUtils.clamp(this.pitch - pad.look.y * 1.8 * dt, this.mode === 'fp' ? -1.35 : -1.0, this.mode === 'fp' ? 1.25 : 0.2);
+        this.idleLook = 0;
+      }
+      if (pad.pressed(BTN.B)) this.chargeButton(true);
+      if (pad.released(BTN.B)) this.chargeButton(false);
+      if (pad.pressed(BTN.A)) this.queued.pass = true;
+      if (pad.pressed(BTN.X)) this.queued.lob = true;
+      if (pad.pressed(BTN.Y)) this.queued.through = true;
+    }
     if (this.charging) this.charge = Math.min(1, this.charge + dt / 0.85);
-    const f = (input.forward ? 1 : 0) - (input.backward ? 1 : 0), r = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    // kierunek w świecie od spojrzenia: przód kamery (−sin yaw, −cos yaw), prawo (cos yaw, −sin yaw)
-    i.move.set(-Math.sin(this.yaw) * f + Math.cos(this.yaw) * r, 0, -Math.cos(this.yaw) * f - Math.sin(this.yaw) * r);
+    let f = (input.forward ? 1 : 0) - (input.backward ? 1 : 0), r = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    if (pad.connected && (pad.move.x || pad.move.y)) { f = pad.move.y; r = pad.move.x; }
+    // kierunek w świecie od kamery: przód (−sin yaw, −cos yaw), prawo (cos yaw, −sin yaw)
+    const y = this.moveYaw;
+    i.move.set(-Math.sin(y) * f + Math.cos(y) * r, 0, -Math.cos(y) * f - Math.sin(y) * r);
     if (i.move.lengthSq() > 1) i.move.normalize();
-    i.sprint = input.sprint && f > 0;
+    i.sprint = (input.sprint || pad.sprint > 0.3) && (this.mode === 'fp' ? f > 0 : i.move.lengthSq() > 0.25);
+    i.press = this.pressHeld || pad.down(BTN.A);
     i.pass = this.queued.pass;
+    i.lob = this.queued.lob;
+    i.through = this.queued.through;
     i.shove = this.queued.shove;
     i.slide = this.queued.slide;
     i.jump = this.queued.jump;
-    this.queued.pass = this.queued.shove = this.queued.slide = this.queued.jump = false;
-    if (!this.control) { i.shoot = null; i.pass = i.shove = i.slide = i.jump = false; this.charging = false; this.charge = 0; }
+    this.queued.pass = this.queued.lob = this.queued.through = this.queued.shove = this.queued.slide = this.queued.jump = false;
+    if (!this.control) {
+      i.shoot = null;
+      i.pass = i.lob = i.through = i.shove = i.slide = i.jump = i.press = false;
+      this.charging = false;
+      this.charge = 0;
+    }
     return i;
   }
 
   consumeShot() { const s = this.intent.shoot; this.intent.shoot = null; return s; }
+
+  /** yaw, względem którego liczony jest ruch (kamera) */
+  get moveYaw() {
+    if (this.mode !== 'tv') return this.yaw;
+    const c = this.camera.position;
+    return Math.atan2(-(this.focusNow.x - c.x), -(this.focusNow.z - c.z));
+  }
 
   /** kierunek spojrzenia (jednostkowy) */
   lookDir(out = new THREE.Vector3()) {
     return out.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
   }
 
-  /** yaw tułowia patrzącego tam, gdzie kamera */
-  get bodyYaw() { return this.yaw + Math.PI; }
+  /** celowanie z kamery (z oczu, za zawodnikiem); telewizyjna: brak — mecz celuje kierunkiem ruchu */
+  get aims() { return this.mode !== 'tv'; }
+
+  /** yaw tułowia: z oczu patrzy tam, gdzie kamera; inne kamery: w stronę ruchu (null) */
+  get bodyYaw(): number | null { return this.mode === 'fp' ? this.yaw + Math.PI : null; }
 
   /**
-   * punkt poza kadrem bliżej niż `max` m: kierunek na ekranie (x: −1..1 w poziomie) dla znacznika u dołu;
-   * null, gdy widoczny albo daleko
+   * znacznik piłki: poza kadrem — miejsce na krawędzi ekranu i kąt strzałki; w kadrze i daleko — punkt nad piłką
+   * (współrzędne 0..1 ekranu); null: widoczna z bliska
    */
-  offscreen(p: THREE.Vector3, max: number): number | null {
+  pointer(p: THREE.Vector3): { x: number; y: number; angle: number; far: boolean } | null {
     const c = this.camera;
-    if (c.position.distanceTo(p) > max + 1.7) return null;
+    const dist = c.position.distanceTo(p);
     const v = _v.copy(p).project(c);
-    if (v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95) return null;
-    // kierunek w poziomie względem spojrzenia
-    const dx = p.x - c.position.x, dz = p.z - c.position.z;
-    const rx = dx * Math.cos(this.yaw) - dz * Math.sin(this.yaw);
-    const fz = -dx * Math.sin(this.yaw) - dz * Math.cos(this.yaw);
-    return THREE.MathUtils.clamp(Math.atan2(rx, Math.max(0.01, fz)) / 1.2, -1, 1);
+    const inFront = v.z < 1;
+    if (inFront && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.94) {
+      if (dist < (this.mode === 'tv' ? 1e9 : 22)) return null;
+      const a = _w.copy(p).setY(p.y + 0.6).project(c);
+      return { x: (a.x + 1) / 2, y: (1 - a.y) / 2, angle: 0, far: true };
+    }
+    // poza kadrem: kierunek w płaszczyźnie ekranu (za kamerą: odwrócony)
+    let x = v.x, y = v.y;
+    if (!inFront) { x = -x; y = -y; }
+    const m = Math.max(Math.abs(x), Math.abs(y), 1e-3);
+    x /= m; y /= m;
+    const sx = (x * 0.94 + 1) / 2, sy = (1 - y * 0.94) / 2;
+    // (kąt obrotu grotu skierowanego w dół, by wskazywał na zewnątrz ekranu)
+    return { x: sx, y: sy, angle: Math.atan2(-x, -y), far: false };
+  }
+
+  /** punkt świata na ekranie (0..1) albo null, gdy za kamerą / poza kadrem */
+  screen(p: THREE.Vector3): { x: number; y: number } | null {
+    const v = _v.copy(p).project(this.camera);
+    if (v.z >= 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return null;
+    return { x: (v.x + 1) / 2, y: (1 - v.y) / 2 };
   }
 
   // --- efekty ---
-  shake(amount: number) { this.trauma = Math.min(1, this.trauma + amount); }
-  kickFov(deg: number) { this.punch = Math.max(this.punch, deg); }
+  shake(amount: number) { this.trauma = Math.min(1, this.trauma + amount * (this.mode === 'fp' ? 1 : 0.4)); }
+  kickFov(deg: number) { if (this.mode === 'fp') this.punch = Math.max(this.punch, deg); }
   shove() { this.shoveT = 0; }
 
-  /** kamera z oczu zawodnika: po aktualizacji zawodników */
+  /** kamera: po aktualizacji zawodników */
   update(dt: number) {
     const p = this.player;
     if (!p) return;
     this.t += dt;
+    this.focusNow.lerp(this.focus, 1 - Math.exp(-dt * 3));
     // wstęp: tułów skręca po ścieżce, spojrzenie razem z nim
-    if (!this.control) {
+    if (!this.control && this.mode === 'fp') {
       const d = Math.atan2(Math.sin(p.yaw - this.bodyYawPrev), Math.cos(p.yaw - this.bodyYawPrev));
       this.yaw += d;
     }
     this.bodyYawPrev = p.yaw;
+    this.trauma = Math.max(0, this.trauma - dt * 1.6);
+    const s = this.trauma * this.trauma;
+    const n = (k: number) => Math.sin(this.t * (37 + k * 11) + k * 1.7) * 0.6 + Math.sin(this.t * (59 + k * 7) + k) * 0.4;
+    const cam = this.camera;
+    if (this.mode === 'fp') this.eyes(p, dt, s, n);
+    else if (this.mode === 'follow') this.behind(p, dt);
+    else this.broadcast(dt);
+    if (this.mode !== 'fp') {
+      cam.position.x += n(1) * s * 0.08;
+      cam.position.y += n(2) * s * 0.06;
+    }
+    if (this.shoveT >= 0) { this.shoveT += dt; if (this.shoveT > 0.5) this.shoveT = -1; }
+  }
+
+  private eyes(p: Player, dt: number, s: number, n: (k: number) => number) {
     const head = _v.copy(p.eye);
     // oczy: przed i nad stawem głowy; patrząc w dół trochę dalej do przodu (nie widać wnętrza tułowia)
     _f.set(Math.sin(p.yaw), 0, Math.cos(p.yaw));
@@ -181,10 +294,6 @@ export class FirstPerson {
     this.cam.x += (eye.x - this.cam.x) * kh;
     this.cam.z += (eye.z - this.cam.z) * kh;
     this.cam.y += (eye.y - this.cam.y) * kv;
-    // wstrząs: trauma² · szum
-    this.trauma = Math.max(0, this.trauma - dt * 1.6);
-    const s = this.trauma * this.trauma;
-    const n = (k: number) => Math.sin(this.t * (37 + k * 11) + k * 1.7) * 0.6 + Math.sin(this.t * (59 + k * 7) + k) * 0.4;
     // przechył w skręcie: od prędkości bocznej względem spojrzenia
     const lat = p.vel.x * Math.cos(this.yaw) - p.vel.z * Math.sin(this.yaw);
     this.roll += (-lat * 0.012 - this.roll) * (1 - Math.exp(-dt * 6));
@@ -196,9 +305,40 @@ export class FirstPerson {
     // pole widzenia: szersze w sprincie, „uderzenie” przy strzale
     const sp = Math.hypot(p.vel.x, p.vel.z);
     this.punch = Math.max(0, this.punch - dt * 30);
-    const fov = BASE_FOV + 8 * THREE.MathUtils.clamp((sp - 4.2) / 2.2, 0, 1) + this.punch;
+    const fov = FP_FOV + 8 * THREE.MathUtils.clamp((sp - 4.2) / 2.2, 0, 1) + this.punch;
     if (Math.abs(fov - cam.fov) > 0.01) { cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 8)); cam.updateProjectionMatrix(); }
-    if (this.shoveT >= 0) { this.shoveT += dt; if (this.shoveT > 0.5) this.shoveT = -1; }
+  }
+
+  /** za zawodnikiem: orbita wokół niego; bez ruchu myszy wolno wraca za plecy biegnącego */
+  private behind(p: Player, dt: number) {
+    this.idleLook += dt;
+    const sp = Math.hypot(p.vel.x, p.vel.z);
+    if (this.idleLook > 1 && sp > 2 && this.control) {
+      const want = Math.atan2(-p.vel.x, -p.vel.z);
+      const d = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
+      this.yaw += d * (1 - Math.exp(-dt * 0.9));
+    }
+    const elev = THREE.MathUtils.clamp(0.3 - this.pitch * 0.9, 0.12, 1.1);
+    const D = 7;
+    const target = _v.copy(p.pos).setY(1.3);
+    const pos = _w.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(D * Math.cos(elev)).add(target);
+    pos.y = target.y + D * Math.sin(elev);
+    if (!this.placed) { this.cam.copy(pos); this.placed = true; }
+    this.cam.lerp(pos, 1 - Math.exp(-dt * 10));
+    const cam = this.camera;
+    cam.position.copy(this.cam);
+    cam.lookAt(target.x - Math.sin(this.yaw) * 3, 1.1, target.z - Math.cos(this.yaw) * 3);
+  }
+
+  /** telewizyjna: z wysokości trybuny głównej (zachód), jedzie wzdłuż boiska za piłką */
+  private broadcast(dt: number) {
+    const f = this.focusNow;
+    const pos = _w.set(-60, 19, THREE.MathUtils.clamp(f.z * 0.8, -42, 42));
+    if (!this.placed) { this.cam.copy(pos); this.focusNow.copy(this.focus); this.placed = true; }
+    this.cam.lerp(pos, 1 - Math.exp(-dt * 2));
+    const cam = this.camera;
+    cam.position.copy(this.cam);
+    cam.lookAt(f.x * 0.85, 0, f.z);
   }
 
   /**
@@ -207,7 +347,7 @@ export class FirstPerson {
    */
   private arms(p: Player, _dt: number) {
     const sp = Math.hypot(p.vel.x, p.vel.z);
-    const run = THREE.MathUtils.clamp((sp - 2.8) / 3, 0, 1);
+    const run = this.mode === 'fp' ? THREE.MathUtils.clamp((sp - 2.8) / 3, 0, 1) : 0;
     const shove = this.shoveT < 0 ? 0 : this.shoveT < 0.09 ? this.shoveT / 0.09 : this.shoveT < 0.17 ? 1 : Math.max(0, 1 - (this.shoveT - 0.17) / 0.3);
     if (run < 0.01 && shove < 0.01) return;
     p.root.updateMatrixWorld(true);

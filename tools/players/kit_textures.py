@@ -23,6 +23,14 @@ RED = (200, 22, 38)
 BLUE = (22, 74, 168)
 BLACK = (22, 22, 24)
 FONT = "/usr/share/fonts/noto/NotoSans-CondensedBlack.ttf"
+# nazwiska na plecach: wyjściowe składy z derbów ŁKS – Widzew 2:3, I liga 1997/98, 15. kolejka, 8.11.1997
+# (90minut.pl, mecz 69619), w kolejności ze strony: koszulki 1–11 (1: bramkarz)
+SQUADS = {
+    "lks": ["Wyparło", "Pawlak", "Bendkowski", "Treściński", "Krysiak", "Niżnik", "Rodrigo", "Kos", "Lenart",
+            "Saganowski", "Trzeciak"],
+    "widzew": ["Onyszko", "Bogusz", "Łapiński", "Siadaczka", "Szymkowiak", "Gęsior", "Michalski", "Terlecki",
+               "Szarpak", "Zając", "Curteian"],
+}
 HERE = os.path.dirname(os.path.abspath(__file__))
 CREST = os.path.join(HERE, "przeplatanka.png")             # herb ŁKS, czerwony na białym
 CREST_WIDZEW = os.path.join(HERE, "herb_widzew.png")       # herb Widzewa, RGBA
@@ -94,7 +102,7 @@ def front():
     return im
 
 
-def back(number=None, fill=RED, edge=BLACK, base=WHITE, stripe=WHITE):
+def back(number=None, fill=RED, edge=BLACK, base=WHITE, stripe=WHITE, name=None):
     X, Z = grid()
     img = np.empty(X.shape + (3,), np.uint8)
     img[:] = base
@@ -102,9 +110,18 @@ def back(number=None, fill=RED, edge=BLACK, base=WHITE, stripe=WHITE):
     d = ImageDraw.Draw(im)
     collar(d, front=False, stripe=stripe)
     if number is not None:
-        # numer jak na replice: czerwony z obwódką, ok. 24 cm
-        text(d, str(number), 0.0, 0.31, 0.24, fill, edge)
+        # numer jak na replice: czerwony z obwódką, ok. 24 cm; nad nim nazwisko
+        names(d, number, name, fill, edge)
     return im
+
+
+def names(d, number, name, fill, edge=None):
+    """numer na plecach; z nazwiskiem: numer niżej i mniejszy, nazwisko wersalikami łukiem nad nim"""
+    if not name:
+        text(d, str(number), 0.0, 0.31, 0.24, fill, edge)
+        return
+    text(d, str(number), 0.0, 0.265, 0.21, fill, edge)
+    text(d, name.upper(), 0.0, 0.452, 0.046, fill, edge, max_w=0.27, ring=5)
 
 
 def collar(d, front, stripe=WHITE):
@@ -118,8 +135,8 @@ def collar(d, front, stripe=WHITE):
     d.line(px, fill=stripe, width=6, joint="curve")
 
 
-def text(d, s, x, z, h, fill, edge=None):
-    """napis wyśrodkowany w (x, z), wysokość wersalików h (m), z obwódką `edge`"""
+def text(d, s, x, z, h, fill, edge=None, max_w=None, ring=9):
+    """napis wyśrodkowany w (x, z), wysokość wersalików h (m), z obwódką `edge`; najwyżej `max_w` m szeroki"""
     hpx = h / (KIT_Z1 - KIT_Z0) * SIZE
     f = ImageFont.truetype(FONT, int(hpx * 1.38))
     l, t, r, b = d.textbbox((0, 0), s, font=f)
@@ -127,10 +144,13 @@ def text(d, s, x, z, h, fill, edge=None):
     ImageDraw.Draw(img).text((6 - l, 6 - t), s, font=f, fill=255)
     if edge is not None:
         from PIL import ImageFilter
-        ring = img.filter(ImageFilter.MaxFilter(9))
+        ring = img.filter(ImageFilter.MaxFilter(ring))
     # (piksele niekwadratowe: 512 px na 0,6 m w poziomie, 1024 na 0,66 m w pionie)
     sx = (SIZE // 2) / (2 * KIT_HALF) / (SIZE / (KIT_Z1 - KIT_Z0))
-    img = img.resize((max(1, int(img.width * sx)), img.height), Image.LANCZOS)
+    w = img.width * sx
+    if max_w is not None:
+        w = min(w, max_w / (2 * KIT_HALF) * (SIZE // 2))
+    img = img.resize((max(1, int(w)), img.height), Image.LANCZOS)
     cx, cy = to_px(x, z)
     at = (int(cx - img.width / 2), int(cy - img.height / 2))
     if edge is not None:
@@ -187,14 +207,14 @@ def widzew_front():
     return im
 
 
-def widzew_back(number=None):
+def widzew_back(number=None, name=None):
     im = back(None, base=YELLOW, stripe=YELLOW)
     if number is not None:
-        text(ImageDraw.Draw(im), str(number), 0.0, 0.31, 0.24, BLACK)
+        names(ImageDraw.Draw(im), number, name, BLACK)
     return im
 
 
-def goalkeeper(base=(24, 92, 58), dark=(14, 50, 34)):
+def goalkeeper(base=(24, 92, 58), dark=(14, 50, 34), name=None):
     """bramkarz: jednolita koszulka z ciemniejszymi bokami, czarnymi barkami i kołnierzem (projekt umowny)"""
     X, Z = grid()
     green = base
@@ -207,7 +227,7 @@ def goalkeeper(base=(24, 92, 58), dark=(14, 50, 34)):
     collar(ImageDraw.Draw(half), front=True)
     back = Image.fromarray(img.copy())
     collar(ImageDraw.Draw(back), front=False)
-    text(ImageDraw.Draw(back), "1", 0.0, 0.31, 0.24, WHITE, BLACK)
+    names(ImageDraw.Draw(back), 1, name, WHITE, BLACK)
     out = Image.new("RGB", (SIZE, SIZE))
     out.paste(half, (0, 0))
     out.paste(back, (SIZE // 2, 0))
@@ -220,9 +240,9 @@ def plain(color, n=64):
 
 # stroje: przód, tył z numerem, bramkarz; kolory spodenek i getr (sRGB) czyta też tools/players/build_from_glb.py
 KITS = {
-    "lks": dict(front=front, back=lambda n: back(n), keeper=lambda: goalkeeper(),
+    "lks": dict(front=front, back=lambda n, name=None: back(n, name=name), keeper=lambda name=None: goalkeeper(name=name),
                 shorts=(196, 22, 36), socks=(236, 236, 232), keeper_shorts=(30, 30, 32)),
-    "widzew": dict(front=widzew_front, back=widzew_back, keeper=lambda: goalkeeper(NAVY, (14, 24, 60)),
+    "widzew": dict(front=widzew_front, back=widzew_back, keeper=lambda name=None: goalkeeper(NAVY, (14, 24, 60), name=name),
                    shorts=(26, 26, 28), socks=(236, 200, 30), keeper_shorts=(30, 30, 32)),
 }
 
@@ -236,12 +256,13 @@ def main(out):
         shirt.paste(f, (0, 0))
         shirt.paste(kit["back"](None), (SIZE // 2, 0))
         shirt.save(os.path.join(d, "koszulka.png"))
-        kit["keeper"]().save(os.path.join(d, "koszulka_bramkarz.png"))
+        squad = SQUADS.get(name, [None] * 11)
+        kit["keeper"](squad[0]).save(os.path.join(d, "koszulka_bramkarz.png"))
         # numery 2–11 (zawodnicy z pola): koszulka z numerem na plecach
         for n in range(2, 12):
             im = Image.new("RGB", (SIZE, SIZE))
             im.paste(f, (0, 0))
-            im.paste(kit["back"](n), (SIZE // 2, 0))
+            im.paste(kit["back"](n, name=squad[n - 1]), (SIZE // 2, 0))
             im.save(os.path.join(d, f"koszulka_{n:02d}.png"))
         print(f"[kit] {name} → {d}")
 

@@ -357,9 +357,46 @@ html, body {
   padding: 6px 12px; border-radius: 6px; background: rgba(10,12,16,0.65); color: #ddd;
   font-family: 'JetBrains Mono', monospace; font-size: 12px; text-align: center;
 }
-.mh-ball {
-  position: absolute; bottom: 14px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; opacity: 0;
-  background: radial-gradient(circle at 35% 35%, #fff 0 45%, #222 46% 55%, #fff 56%); box-shadow: 0 0 8px rgba(0,0,0,0.6);
-  transition: opacity 0.15s;
+
+/* --- Menu główne i pauza (src/menu.ts) --- */
+.overlay.menu { z-index: 40; background: radial-gradient(ellipse at center, rgba(14,16,20,0.55), rgba(8,9,12,0.88)); }
+.overlay.menu.hidden { display: none; }
+.menu-card {
+  width: min(980px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 28px 30px 20px;
+  background: rgba(18, 20, 24, 0.92); border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; color: #eee;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
 }
-.mh-ball.on { opacity: 0.85; }
+.menu-card h1 { margin: 6px 0 18px; font-size: 34px; letter-spacing: 0.06em; }
+.menu-small { width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.menu-paths { display: grid; grid-template-columns: 1fr 1.4fr; gap: 18px; }
+@media (max-width: 760px) { .menu-paths { grid-template-columns: 1fr; } }
+.menu-path { padding: 18px; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 10px; }
+.menu-path h2 { margin: 0; font-size: 20px; letter-spacing: 0.04em; }
+.menu-path p { margin: 0; color: #bbb; font-size: 14px; line-height: 1.45; }
+.menu-match { background: linear-gradient(160deg, rgba(181,18,27,0.22), rgba(241,200,30,0.12)); }
+.menu-match .fixture-title { color: #fff; font-size: 18px; font-weight: 700; }
+.menu-options { display: flex; flex-wrap: wrap; gap: 10px 14px; }
+.menu-options label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #aaa; }
+.menu-options select { background: #1d2026; color: #eee; border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 14px; }
+.menu-go {
+  margin-top: auto; padding: 12px 18px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); cursor: pointer;
+  background: rgba(255,255,255,0.08); color: #fff; font: inherit; font-size: 16px; font-weight: 700; letter-spacing: 0.03em;
+}
+.menu-go:hover, .menu-go:focus-visible { background: rgba(255,255,255,0.16); outline: 2px solid #ffe15a; outline-offset: 2px; }
+.menu-go-match { background: linear-gradient(90deg, #b5121b, #d63a2a); border-color: transparent; }
+.menu-go-match:hover, .menu-go-match:focus-visible { background: linear-gradient(90deg, #cf1722, #ef4a36); }
+.menu-controls { font-family: 'JetBrains Mono', monospace; font-size: 11px !important; color: #999 !important; }
+.menu-card .credits { margin-top: 16px; font-size: 11px; color: #888; text-align: center; }
+.menu-small .menu-go { margin-top: 0; }
+/* znacznik piłki: strzałka na krawędzi (piłka poza kadrem) albo grot nad daleką piłką */
+.mh-ball { position: absolute; width: 0; height: 0; margin: 0; border-radius: 0; background: none; box-shadow: none; opacity: 0;
+  border-left: 9px solid transparent; border-right: 9px solid transparent; border-top: 13px solid rgba(255,255,255,0.85);
+  filter: drop-shadow(0 0 3px rgba(0,0,0,0.8)); transform-origin: 50% 0; transition: opacity 0.2s; }
+.mh-ball.on { opacity: 0.8; }
+.mh-ball.far { border-left-width: 6px; border-right-width: 6px; border-top-width: 9px; border-top-color: rgba(255,225,90,0.9); }
+.mh-user { position: absolute; transform: translate(-50%, -100%); opacity: 0; padding: 1px 6px; border-radius: 4px;
+  background: #b5121b; color: #fff; font: 700 12px 'JetBrains Mono', monospace; box-shadow: 0 0 6px rgba(0,0,0,0.6); transition: opacity 0.2s; }
+.mh-user::after { content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -5px; border: 5px solid transparent; border-top-color: #b5121b; border-bottom: 0; }
+.mh-user.on { opacity: 0.95; }
+/* (atrybut hidden przegrywa z display z reguł wyżej) */
+#hud[hidden], #match-hud[hidden] { display: none !important; }

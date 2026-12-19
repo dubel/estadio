@@ -72,7 +72,22 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
 - **[L]:** Przełączanie oświetlenia Dzień / Noc (włączenie jupiterów).
 - **[O]:** Pogoda: pochmurne popołudnie (17.09, 16:00), upalne bezchmurne popołudnie (20.07, 17:30, niebo z modelu atmosfery, ostre cienie), mgła (nocą świeci w niej światło jupiterów), burza (deszcz, błyskawice, mokra murawa z kałużami w polu bramkowym); każda także nocą.
 - **[M]:** Dźwięk pogody wł./wył. (deszcz, grzmoty; startuje po pierwszym kliknięciu lub klawiszu).
-- **[G] / „Graj!”:** Mecz z pierwszej osoby (na razie derby z Widzewem, zawsze jako nr 10 ŁKS). Od pierwszych sekund widok z oczu zawodnika: kolumny obu drużyn w tunelu harmonijkowym, marsz do wylotu, trucht do rzędów przy linii środkowej, ustawienie do rozpoczęcia ([Enter] pomija wstęp). W meczu: **WASD** bieg, **Shift** sprint (kondycja), **LPM** strzał (przytrzymaj: siła; celownik wyznacza kierunek i wysokość), **PPM** podanie do partnera najbliżej celownika (patrząc w górę: górą), **E** przepchnięcie oburącz, **Q** wślizg, **Spacja** główka. Drugie naciśnięcie [G] kończy mecz.
+- **Menu główne** (po wczytaniu, w zwiedzaniu przycisk „Menu” albo [G]): dwie ścieżki — **Zwiedzanie** (spacer, dron, punkty widokowe, pora dnia, pogoda, kibice, drużyna pokazowa) i **Mecz** (derby z Widzewem, zawsze jako nr 10 ŁKS, Marek Saganowski; wybór pory, pogody i kamery). W meczu ekran zwiedzania jest schowany, a jego klawisze nieaktywne.
+- **Mecz:** od pierwszych sekund widok z oczu zawodnika: kolumny obu drużyn w tunelu harmonijkowym, marsz do wylotu, trucht do rzędów przy linii środkowej, ustawienie do rozpoczęcia ([Enter] / A pomija wstęp). Sterowanie jak w FIFA, akcje zależne od tego, czy masz piłkę:
+
+  | | klawiatura i mysz | pad Xbox |
+  |---|---|---|
+  | bieg / sprint | WASD / Shift | lewa gałka / RT |
+  | podanie po ziemi; bez piłki: pressing (trzymane) | PPM | A |
+  | strzał (przytrzymaj: siła); bez piłki: główka albo przepchnięcie | LPM | B |
+  | górą, przy linii końcowej dośrodkowanie; bez piłki: wślizg | F | X |
+  | prostopadła | R | Y |
+  | przepchnięcie / wślizg / główka wprost | E / Q / Spacja | — |
+  | rozglądanie (z oczu), obrót kamery (za zawodnikiem) | mysz | prawa gałka |
+  | kamera: z oczu → za zawodnikiem → telewizyjna | V | View |
+  | pauza | Esc | Menu |
+
+  Z oczu celuje się wzrokiem (wysokość strzału ze spojrzenia); w kamerach z zewnątrz kierunkiem ruchu (strzał w stronę bramki trafia w miejsce na linii z wychylenia, wysokość z siły). Strzałka na krawędzi ekranu pokazuje piłkę poza kadrem, żółty grot — daleką piłkę; w kamerach z zewnątrz znacznik „10” nad sterowanym zawodnikiem.
 - **[P]:** Drużyna ŁKS w strojach z sezonu mistrzowskiego 1997/98: pierwsze naciśnięcie — wybiegnięcie z tunelu harmonijkowego, rząd przy linii środkowej przodem do trybuny głównej, potem rozbiegnięcie na pozycje (4-4-2); drugie — rozgrzewka z piłkami (pary podające, żonglerka, ćwiczenia, dośrodkowania do bramkarza); trzecie — drużyna schodzi.
 - **[K]:** Tryb Kibice: flagi kibiców na siatce Galery (KOZINY, FORZA ŁKS, BAŁUTY, TEOFILÓW…, z meczu z Cracovią 5.03.2012).
 - **[V]:** Przełączanie trybu: Spacer (widok FPV z kolizjami, grawitacją i wchodzeniem po stopniach do 48 cm) / Dron (lot swobodny).
@@ -133,7 +148,10 @@ pobrane z konta Mixamo, poza gitem) przeniesione na kości modelu względem pozy
 `pilkarze.json`, stroje klubów (koszulki z numerami, bramkarz, spodenki, getry) w `public/assets/textures/pilkarze/<klub>/`. W grze (`src/team.ts`) klony modelu z własnymi
 mikserami, piłki z 32 łat liczone w shaderze, miękkie cienie na murawie od słońca albo od czterech masztów.
 
-Mecz (`src/match.ts`, [G]): kamera w miejscu oczu sterowanego zawodnika (`src/fp.ts`): pozycja stawu głowy z
+Na plecach nazwiska z wyjściowych składów derbów ŁKS – Widzew 2:3 z 8 listopada 1997 (I liga, 15. kolejka;
+[90minut.pl](http://www.90minut.pl/mecz.php?id_mecz=69619)), numery 1–11 w kolejności ze strony.
+
+Mecz (`src/match.ts`, menu główne): kamera w miejscu oczu sterowanego zawodnika (`src/fp.ts`): pozycja stawu głowy z
 animacji, wygładzona poziomo, z kołysaniem kroku; głowa zwinięta w punkt cofnięty do wnętrza tułowia (skóra szyi nie
 wchodzi w kadr), więc widać własne nogi, piłkę przy stopach i ręce. Wstrząs kamery z „traumy” (strzał, zderzenie,
 wślizg), szersze pole widzenia w sprincie, przechył w skrętach, chwilowe zatrzymanie klatki przy mocnym strzale; praca
@@ -144,7 +162,9 @@ doszły do piłki w chwili jej przelotu). Piłka (`src/ball.ts`): opór powietrz
 słupków i poprzeczki, siatka bramki. AI pozostałych 21: ustawienie przesuwane za piłką, pressing najbliższego, odbiory
 i wślizgi, podania z oceną wolnej linii, strzały, bramkarz; aut, rożny, od bramki, gol, przerwa, koniec (zegar 6×).
 Dźwięki syntetyzowane (`src/sfx.ts`): gwizdek z kulką, uderzenia, kroki (korki na betonie tunelu z pogłosem), słupek,
-siatka, zderzenia, oddech zmęczonego zawodnika. Klipy Mixamo meczu: chód, sprint, krok odstawny, bieg tyłem, strzał
+siatka, zderzenia, oddech zmęczonego zawodnika. Kamery za zawodnikiem (orbita, wraca za plecy biegnącego) i
+telewizyjna (z trybuny głównej, jedzie za piłką); pad przez Gamepad API (`src/gamepad.ts`), menu obsługiwane padem
+(`src/menu.ts`). Tempo: biegi 0,9 pełnej prędkości. Klipy Mixamo meczu: chód, sprint, krok odstawny, bieg tyłem, strzał
 w biegu i z miejsca, główka, wślizg, upadki, wstawanie, reakcje na uderzenie, wyrzut z autu, parady, wykop, cieszynka.
 
 Prywatny wariant z modelem z gry (`PLAYER_MODEL=cr tools/players/build.sh`) jest publikowany wyłącznie jako szyfrogram

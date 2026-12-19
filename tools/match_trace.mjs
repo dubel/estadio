@@ -32,7 +32,7 @@ if (process.env.SHOT) {
   await p.evaluate(() => window.__match().fp.button(0, true));
   await new Promise((r) => setTimeout(r, power * 850));
   await p.evaluate(() => window.__match().fp.button(0, false));
-} else if (!process.env.IDLE) await p.keyboard.down('KeyW');
+} else if (!process.env.IDLE) { await p.keyboard.down('KeyW'); if (process.env.SPRINT) await p.keyboard.down('ShiftLeft'); }
 const t0 = Date.now();
 while (Date.now() - t0 < secs * 1000) {
   const s = await p.evaluate(() => {
