@@ -250,7 +250,10 @@ export class Sfx {
     src.start(t, 0, 0.25);
   }
 
-  /** oddech: 0 spokojny (cisza), 1 wyczerpany */
+  /**
+   * oddech zmęczonego zawodnika: krótkie wdechy i dłuższe wydechy (szum z formantem jak „h”), słyszalny dopiero
+   * przy dużym zmęczeniu i cicho — nie ciągłe szuranie
+   */
   breath(level: number) {
     const ctx = this.ready();
     if (!ctx) return;
@@ -258,27 +261,33 @@ export class Sfx {
       const src = ctx.createBufferSource();
       src.buffer = this.noise;
       src.loop = true;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 500;
       const f = ctx.createBiquadFilter();
-      f.type = 'bandpass';
-      f.frequency.value = 850;
-      f.Q.value = 0.6;
+      f.type = 'peaking';
+      f.frequency.value = 1500;
+      f.Q.value = 1.2;
+      f.gain.value = 8;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 3200;
       const amp = ctx.createGain();
       amp.gain.value = 0;
+      // obwiednia oddechu: tylko szczyt fali (wdech/wydech), między nimi cisza
       this.breathLfo = ctx.createOscillator();
       this.breathLfo.frequency.value = 0.5;
-      const depth = ctx.createGain();
-      depth.gain.value = 1;
       const shape = ctx.createWaveShaper();
-      shape.curve = new Float32Array(Array.from({ length: 64 }, (_, i) => Math.max(0, (i / 31.5 - 1)) ** 2));    // tylko wdech/wydech
-      this.breathLfo.connect(shape).connect(depth).connect(amp.gain);
+      shape.curve = new Float32Array(Array.from({ length: 65 }, (_, i) => Math.max(0, (i / 32 - 1) - 0.35) ** 2 * 2.4));
+      this.breathLfo.connect(shape).connect(amp.gain);
       this.breathGain = ctx.createGain();
       this.breathGain.gain.value = 0;
-      src.connect(f).connect(amp).connect(this.breathGain).connect(this.dry);
+      src.connect(hp).connect(f).connect(lp).connect(amp).connect(this.breathGain).connect(this.dry);
       src.start();
       this.breathLfo.start();
     }
     const t = ctx.currentTime;
-    this.breathGain.gain.setTargetAtTime(Math.max(0, level - 0.25) * 0.5, t, 0.5);
-    this.breathLfo!.frequency.setTargetAtTime(0.45 + level * 0.9, t, 0.5);
+    this.breathGain.gain.setTargetAtTime(Math.max(0, level - 0.55) * 0.22, t, 0.6);
+    this.breathLfo!.frequency.setTargetAtTime(0.4 + level * 0.6, t, 0.6);
   }
 }

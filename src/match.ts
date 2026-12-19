@@ -3,10 +3,11 @@ import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Lighting } from './lighting';
 import { Team, type Player, type Contact } from './team';
 import { Ball, BALL_R, GOAL, PITCH, makeBall } from './ball';
-import { FirstPerson, CAMERA_LABEL, type CameraMode, type Input } from './fp';
+import { FirstPerson, CAMERA_LABEL, TV_HEIGHTS, type CameraMode, type Input } from './fp';
 import type { Pad } from './gamepad';
 import type { Sfx } from './sfx';
 import { MatchHud } from './matchHud';
+import SQUADS from './squads.json';
 
 /**
  * Mecze (przycisk „Graj!”): na razie derby z Widzewem, gracz zawsze jest numerem 10 ŁKS i widzi mecz jego oczami.
@@ -24,7 +25,7 @@ export const FIXTURES: Record<Fixture, { title: string; subtitle: string }> = {
 type Phase = 'tunnel' | 'walkout' | 'lineup' | 'positions' | 'kickoff' | 'play' | 'dead' | 'goal' | 'break' | 'end';
 type Restart = 'throw' | 'corner' | 'goalkick';
 
-const USER = 9;                 // numer 10
+const USER = 9;                 // numer 10 (na początku; w kamerze telewizyjnej gracz zmienia zawodnika)
 const CLOCK_RATE = 6;           // sekund meczu na sekundę
 const HALF = 45 * 60;
 const REACH = 0.75;             // przyjęcie piłki: od punktu przed stopami
@@ -76,6 +77,7 @@ export class Match {
   readonly away: Team;
   readonly ball: Ball;
   readonly fp: FirstPerson;
+  private readonly camera: THREE.PerspectiveCamera;
   private readonly hud = new MatchHud();
   private phase: Phase = 'tunnel';
   private phaseT = 0;
@@ -95,7 +97,6 @@ export class Match {
   /** adresat podania: biegnie do linii piłki */
   private receiver: { p: Player; t: number } | null = null;
   private holdT = 0;
-  private stamina = 1;
   private shoveCool = 0;
   private hitstop = 0;
   private touchT = 0;
@@ -114,6 +115,15 @@ export class Match {
     this.home.tracked.push(this.ball);
     scene.add(this.ball.mesh);
     this.fp = new FirstPerson(camera);
+    this.camera = camera;
+    // pierścień z grotem w stronę biegu (jak wskaźnik zawodnika w FIFA)
+    const ringGeo = new THREE.RingGeometry(0.5, 0.62, 40).rotateX(-Math.PI / 2);
+    const tip = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.16, 0, 0.66), new THREE.Vector3(0.16, 0, 0.66), new THREE.Vector3(0, 0, 0.95)]);
+    this.ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
+    this.ring.add(new THREE.Mesh(tip, this.ring.material as THREE.Material));
+    this.ring.renderOrder = 2;
+    this.ring.visible = false;
+    scene.add(this.ring);
     this.input = input;
     this.ball.onEvent = (e, k, at) => {
       if (e === 'bounce') this.sfx.bounce(k, at);
@@ -122,7 +132,47 @@ export class Match {
     };
   }
 
-  get user() { return this.home.players[USER]; }
+  get user() { return this.home.players[this.userIdx]; }
+  private userIdx = USER;
+  /** kondycja zawodników sterowanych przez gracza (0..1) */
+  private readonly fatigue = new Map<Player, number>();
+  private get stamina() { return this.fatigue.get(this.user) ?? 1; }
+  private set stamina(v: number) { this.fatigue.set(this.user, v); }
+  /** pierścień pod sterowanym zawodnikiem (kamery z zewnątrz) */
+  private readonly ring: THREE.Mesh;
+
+  /** zmiana sterowanego zawodnika (kamera telewizyjna): poprzedni wraca pod AI */
+  private switchTo(p: Player) {
+    if (p === this.user || p === this.home.players[0]) return;
+    const old = this.user;
+    old.pace = PACE;
+    old.dribbling = false;
+    this.userIdx = this.home.players.indexOf(p);
+    p.pace = 1;
+    this.fp.retarget(p);
+    this.brains.get(p)!.think = 0.3;
+    this.sfx.touch(null, 0.25);
+  }
+
+  /** Tab / LB: partner najbliżej piłki (z piłką: ten, kto ją ma) */
+  switchNearest() {
+    if (this.fp.mode !== 'tv' || !this.fp.control) return;
+    const b = this.ball.position;
+    if (this.owner && this.teamOf(this.owner) === this.home && this.owner !== this.home.players[0]) { this.switchTo(this.owner); return; }
+    let best: Player | null = null, bd = Infinity;
+    for (const t of this.home.players) {
+      if (t === this.user || t === this.home.players[0]) continue;
+      const d = t.pos.distanceTo(b);
+      if (d < bd) { bd = d; best = t; }
+    }
+    if (best) this.switchTo(best);
+  }
+
+  /** nazwisko z koszulki (src/squads.json) */
+  private name(p: Player) {
+    const i = this.home.players.indexOf(p);
+    return i >= 0 ? `${i + 1} ${SQUADS.lks[i].toUpperCase()}` : '';
+  }
   /** gracz ma sterowanie (mysz w meczu obraca widok) */
   get firstPerson() { return this.active !== null && this.fp.player !== null; }
 
@@ -132,7 +182,8 @@ export class Match {
     this.score = [0, 0];
     this.clock = 0;
     this.half = 1;
-    this.stamina = 1;
+    this.fatigue.clear();
+    this.userIdx = USER;
     this.owner = null;
     this.restart = null;
     this.keeperHold = null;
@@ -184,6 +235,7 @@ export class Match {
     this.home.hide();
     this.away.hide();
     this.ball.mesh.visible = false;
+    this.ring.visible = false;
     this.fp.detach();
     this.hud.show(false);
     this.sfx.breath(0);
@@ -227,12 +279,22 @@ export class Match {
 
   // ------------------------------------------------------------------ pętla
 
-  /** pauza (Esc, Menu na padzie): wszystko stoi */
-  paused = false;
+  /** pauza (Esc, Menu na padzie): wszystko stoi, oddech cichnie */
+  get paused() { return this._paused; }
+  set paused(v: boolean) { this._paused = v; if (v) this.sfx.breath(0); }
+  private _paused = false;
 
   /** kamera meczu (z oczu, za zawodnikiem, telewizyjna) */
   setCamera(m: CameraMode) { this.fp.setMode(m); this.hud.say('Kamera', CAMERA_LABEL[m], 1.2); }
   cycleCamera() { const m = this.fp.cycle(); this.hud.say('Kamera', CAMERA_LABEL[m], 1.2); return m; }
+  /** wysokość kamery telewizyjnej: krok w górę (+1) albo w dół (−1), `wrap`: po najwyższej najniższa */
+  stepTvHeight(d: number, wrap = false) {
+    let i = this.fp.tvHeight + d;
+    if (wrap) i = (i + TV_HEIGHTS.length) % TV_HEIGHTS.length;
+    const label = this.fp.setTvHeight(i);
+    if (this.fp.mode === 'tv') this.hud.say('Kamera telewizyjna', label, 1.2);
+    return label;
+  }
 
   update(rawDt: number) {
     if (!this.active || this.paused || !this.fp.player) return;     // (przed wczytaniem drużyn nic do roboty)
@@ -272,7 +334,10 @@ export class Match {
     this.fp.update(rawDt);
     if (this.fp.player) {
       const c = this.user.pos;
-      this.sfx.listen(this.fp.player!.pos, this.fp.yaw, c.x < -43.4 && Math.abs(c.z) < 1.3 ? 1 : 0);
+      // słuchacz w kamerze (telewizyjna: daleko od zawodników — kroki i oddech ledwie słychać)
+      const cam = this.camera.position;
+      const yaw = Math.atan2(-(this.fp.focus.x - cam.x), -(this.fp.focus.z - cam.z));
+      this.sfx.listen(cam, this.fp.mode === 'fp' ? this.fp.yaw : yaw, c.x < -43.4 && Math.abs(c.z) < 1.3 && this.fp.mode === 'fp' ? 1 : 0);
     }
     this.hud.setScore(this.score[0], this.score[1], this.clock);
     this.hud.setPower(this.fp.charge > 0 ? this.fp.charge : null);
@@ -281,8 +346,13 @@ export class Match {
     // piłka poza kadrem: strzałka na krawędzi ekranu; daleko: grot nad nią
     this.hud.setBallMarker(this.fp.player && this.ball.mesh.visible ? this.fp.pointer(this.ball.position) : null);
     // sterowany zawodnik w kamerach z zewnątrz: znacznik nad głową
-    const showUser = this.fp.player && this.fp.mode !== 'fp' && this.fp.control;
-    this.hud.setUserMarker(showUser ? this.fp.screen(_v.copy(this.user.pos).setY(2.15)) : null);
+    const showUser = !!this.fp.player && this.fp.mode !== 'fp' && this.fp.control;
+    this.hud.setUserMarker(showUser ? this.fp.screen(_v.copy(this.user.pos).setY(2.15)) : null, this.name(this.user), this.stamina);
+    this.ring.visible = showUser;
+    if (showUser) {
+      this.ring.position.set(this.user.pos.x, 0.03, this.user.pos.z);
+      this.ring.rotation.y = this.user.yaw;
+    }
     // przy prowadzeniu spojrzenie zerka w dół na piłkę
     this.fp.glance = this.owner === this.user ? 1 : 0;
     this.hud.update(rawDt);
@@ -305,7 +375,7 @@ export class Match {
     u.dribbling = dribbling;
     const sprint = i.sprint && this.stamina > 0.05;
     this.stamina = THREE.MathUtils.clamp(this.stamina + (sprint && flat(u.vel) > 4 ? -0.11 : 0.07) * dt, 0, 1);
-    this.sfx.breath(1 - this.stamina);
+    this.sfx.breath(this.fp.mode === 'fp' ? 1 - this.stamina : 0);
     const top = (sprint ? 5.6 + 2.0 * this.stamina : 4.6) * PACE;
     u.accel = sprint ? 9 : 13;
     u.turnRate = 14;
@@ -609,8 +679,9 @@ export class Match {
       this.sfx.touch(best === this.user ? null : b.position, 1.2);
       return;
     }
-    // przyjęcie
+    // przyjęcie (kamera telewizyjna: sterowanie przechodzi na partnera, który przejął piłkę)
     if (this.lastTouch !== best) this.note(`${this.who(best)} przejmuje`);
+    if (this.fp.mode === 'tv' && this.teamOf(best) === this.home) this.switchTo(best);
     this.receiver = null;
     this.owner = best;
     this.lastTouch = best;
@@ -639,7 +710,10 @@ export class Match {
   }
 
   /** piłka i ciała: bloki (piłka odbija się od zawodnika), wślizg, rozpychanie */
+  private bumpCool = 0;
+
   private collide(dt: number) {
+    this.bumpCool -= dt;
     const b = this.ball, all = [...this.home.players, ...this.away.players];
     // piłka od ciał
     if (!b.held && b.physical && flat(b.vel) > 3) {
@@ -700,7 +774,9 @@ export class Match {
         const d = Math.sqrt(d2), k = (SEP - d) / d * 0.5;
         a.pos.x -= dx * k; a.pos.z -= dz * k;
         c.pos.x += dx * k; c.pos.z += dz * k;
-        if ((a === this.user || c === this.user) && flat(_v.subVectors(a.vel, c.vel)) > 3.5 && this.phase === 'play') {
+        // (tylko w chwili zderzenia, nie w każdej klatce przepychania się)
+        if ((a === this.user || c === this.user) && flat(_v.subVectors(a.vel, c.vel)) > 3.5 && this.phase === 'play' && this.bumpCool <= 0) {
+          this.bumpCool = 0.6;
           this.fp.shake(0.12);
           this.sfx.thud(null, 0.35);
         }
@@ -1042,6 +1118,7 @@ export class Match {
     const chance = (front ? 0.42 : 0.26) * (o === this.user ? 0.8 : 1);
     if (Math.random() > chance) return;
     this.note(`${this.who(p)} odbiera ${this.who(o)}`);
+    if (this.fp.mode === 'tv' && this.teamOf(p) === this.home) this.switchTo(p);
     // odbiór: piłka do odbierającego; gracz traci ją z zachwianiem
     this.owner = p;
     this.lastTouch = p;
@@ -1276,10 +1353,10 @@ export class Match {
 
   /** kroki zawodników blisko kamery: stopa schodzi na ziemię */
   private footsteps() {
-    const ear = this.fp.player?.pos;
-    if (!ear) return;
+    if (!this.fp.player) return;
+    const ear = this.camera.position;
     for (const p of [...this.home.players, ...this.away.players]) {
-      if (!p.root.visible || p.pos.distanceTo(ear) > 14) continue;
+      if (!p.root.visible || p.pos.distanceTo(ear) > 10) continue;
       const moving = flat(p.vel) > 0.6;
       const yl = p.bone('toeL', _v).y, yr = p.bone('toeR', _w).y;
       const prev = this.toeY.get(p);
@@ -1287,9 +1364,10 @@ export class Match {
       if (!prev || !moving) continue;
       const tunnel = p.pos.x < -43.4 && Math.abs(p.pos.z) < 1.3;
       const surface = tunnel ? 'concrete' : 'grass';
-      const w = p === this.user ? 1 : 0.6;
-      if (prev[0] >= 0.06 && yl < 0.06) this.sfx.step(p === this.user ? null : _v, surface, w);
-      if (prev[1] >= 0.06 && yr < 0.06) this.sfx.step(p === this.user ? null : _w, surface, w);
+      const w = p === this.user ? 1 : 0.45;
+      const own = p === this.user && this.fp.mode === 'fp';
+      if (prev[0] >= 0.06 && yl < 0.06) this.sfx.step(own ? null : _v, surface, w);
+      if (prev[1] >= 0.06 && yr < 0.06) this.sfx.step(own ? null : _w, surface, w);
     }
   }
 }

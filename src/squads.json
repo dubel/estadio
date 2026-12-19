@@ -1,0 +1,5 @@
+{
+  "_zrodlo": "Wyjściowe składy derbów ŁKS – Widzew 2:3, I liga 1997/98, 15. kolejka, 8.11.1997 (90minut.pl, mecz 69619), w kolejności ze strony: koszulki 1–11 (1: bramkarz). Czyta też tools/players/kit_textures.py (nazwiska na plecach).",
+  "lks": ["Wyparło", "Pawlak", "Bendkowski", "Treściński", "Krysiak", "Niżnik", "Rodrigo", "Kos", "Lenart", "Saganowski", "Trzeciak"],
+  "widzew": ["Onyszko", "Bogusz", "Łapiński", "Siadaczka", "Szymkowiak", "Gęsior", "Michalski", "Terlecki", "Szarpak", "Zając", "Curteian"]
+}

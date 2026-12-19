@@ -23,14 +23,10 @@ RED = (200, 22, 38)
 BLUE = (22, 74, 168)
 BLACK = (22, 22, 24)
 FONT = "/usr/share/fonts/noto/NotoSans-CondensedBlack.ttf"
-# nazwiska na plecach: wyjściowe składy z derbów ŁKS – Widzew 2:3, I liga 1997/98, 15. kolejka, 8.11.1997
-# (90minut.pl, mecz 69619), w kolejności ze strony: koszulki 1–11 (1: bramkarz)
-SQUADS = {
-    "lks": ["Wyparło", "Pawlak", "Bendkowski", "Treściński", "Krysiak", "Niżnik", "Rodrigo", "Kos", "Lenart",
-            "Saganowski", "Trzeciak"],
-    "widzew": ["Onyszko", "Bogusz", "Łapiński", "Siadaczka", "Szymkowiak", "Gęsior", "Michalski", "Terlecki",
-               "Szarpak", "Zając", "Curteian"],
-}
+# nazwiska na plecach: składy z src/squads.json (wspólne z grą: znacznik sterowanego zawodnika)
+import json  # noqa: E402
+SQUADS = {k: v for k, v in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../src/squads.json"),
+                                            encoding="utf-8")).items() if not k.startswith("_")}
 HERE = os.path.dirname(os.path.abspath(__file__))
 CREST = os.path.join(HERE, "przeplatanka.png")             # herb ŁKS, czerwony na białym
 CREST_WIDZEW = os.path.join(HERE, "herb_widzew.png")       # herb Widzewa, RGBA

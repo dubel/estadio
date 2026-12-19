@@ -85,10 +85,11 @@
             <label>Pora <select id="opt-time"><option value="day">Dzień</option><option value="night">Wieczór (jupitery)</option></select></label>
             <label>Pogoda <select id="opt-weather"><option value="pochmurno">Pochmurno</option><option value="upal">Upał</option><option value="mgla">Mgła</option><option value="burza">Burza</option></select></label>
             <label>Kamera <select id="opt-camera"><option value="fp">Z oczu zawodnika</option><option value="follow">Za zawodnikiem</option><option value="tv">Telewizyjna</option></select></label>
+            <label>Wysokość (TV) <select id="opt-tv"><option value="0">Niska</option><option value="1" selected>Średnia</option><option value="2">Wysoka</option></select></label>
           </div>
           <button id="menu-match" class="menu-go menu-go-match" data-fixture="derby">Graj</button>
-          <p class="menu-controls">Klawiatura i mysz: WASD bieg • Shift sprint • LPM strzał (przytrzymaj) • PPM podanie • F górą • R prostopadła • E przepchnięcie • Q wślizg • Spacja główka • V kamera • Esc pauza<br>
-          Pad Xbox (jak w FIFA): lewa gałka bieg • RT sprint • A podanie (w obronie pressing) • B strzał (w obronie przepchnięcie) • X górą (w obronie wślizg) • Y prostopadła • prawa gałka rozglądanie • View kamera • Menu pauza</p>
+          <p class="menu-controls">Klawiatura i mysz: WASD bieg • Shift sprint • LPM strzał (przytrzymaj) • PPM podanie • F górą • R prostopadła • E przepchnięcie • Q wślizg • Spacja główka • V kamera • Z wysokość kamery TV • Tab zmiana zawodnika (TV) • Esc pauza<br>
+          Pad Xbox (jak w FIFA): lewa gałka bieg • RT sprint • A podanie (w obronie pressing) • B strzał (w obronie przepchnięcie) • X górą (w obronie wślizg) • Y prostopadła • prawa gałka rozglądanie • LB zmiana zawodnika (TV) • krzyżak ↑↓ wysokość kamery TV • View kamera • Menu pauza</p>
         </section>
       </div>
       <div class="credits">Otoczenie: © OpenStreetMap contributors (ODbL) • ortofotomapa 2012: GUGiK • piłkarze: „Man Player”, RiverofCreative (CC BY 4.0), animacje Mixamo • składy: 90minut.pl</div>
@@ -101,6 +102,7 @@
       <h1>Pauza</h1>
       <button id="pause-resume" class="menu-go menu-go-match">Wróć do gry</button>
       <button id="pause-camera" class="menu-go">Kamera: <span id="pause-camera-label">z oczu</span></button>
+      <button id="pause-tv" class="menu-go">Wysokość kamery TV: <span id="pause-tv-label">średnia</span></button>
       <button id="pause-quit" class="menu-go">Menu główne</button>
     </div>
   </div>
@@ -120,7 +122,7 @@
     <div class="mh-stamina"><div class="mh-stamina-fill"></div></div>
     <div class="mh-hint" hidden></div>
     <div class="mh-ball"></div>
-    <div class="mh-user">10</div>
+    <div class="mh-user"><span class="mh-user-name">10</span><span class="mh-user-bar"><span class="mh-user-stamina"></span></span></div>
   </div>
 
   <script type="module" src="/src/main.ts"></script>

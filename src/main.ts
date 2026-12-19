@@ -393,6 +393,8 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
     else if (match.paused) return;
     else if (e.code === 'KeyV') updateCameraLabel(match.cycleCamera());
+    else if (e.code === 'KeyZ') updateTvLabel(match.stepTvHeight(1, true));
+    else if (e.code === 'Tab') { e.preventDefault(); match.switchNearest(); }
     else if (e.code === 'Enter') match.skip();
     else if (['KeyE', 'KeyQ', 'Space', 'KeyF', 'KeyR'].includes(e.code)) match.fp.key(e.code);
     else if (e.code === 'KeyM') ambience.setMuted(!ambience.muted);
@@ -521,6 +523,11 @@ function updateCameraLabel(m: CameraMode) {
   if (el) el.textContent = CAMERA_LABEL[m];
 }
 
+function updateTvLabel(label: string) {
+  const el = document.getElementById('pause-tv-label');
+  if (el) el.textContent = label;
+}
+
 function togglePause() {
   if (appMode !== 'match' || !match.active) return;
   match.paused = !match.paused;
@@ -550,6 +557,7 @@ async function startMatch(fixture: Fixture) {
   if (lighting.isNight !== night) toggleLighting();
   setWeather((document.getElementById('opt-weather') as HTMLSelectElement).value as Weather);
   match.fp.setMode((document.getElementById('opt-camera') as HTMLSelectElement).value as CameraMode);
+  updateTvLabel(match.fp.setTvHeight(Number((document.getElementById('opt-tv') as HTMLSelectElement).value)));
   // widok z oczu nr 10 ŁKS od ustawienia w tunelu (src/fp.ts); kursor przechwycony w geście kliknięcia
   controls.enabled = false;
   if (!controls.isLocked) controls.lock();
@@ -577,6 +585,7 @@ document.getElementById('btn-menu')?.addEventListener('click', showMainMenu);
 document.getElementById('pause-resume')?.addEventListener('click', togglePause);
 document.getElementById('pause-camera')?.addEventListener('click', () => updateCameraLabel(match.cycleCamera()));
 document.getElementById('pause-quit')?.addEventListener('click', showMainMenu);
+document.getElementById('pause-tv')?.addEventListener('click', () => updateTvLabel(match.stepTvHeight(1, true)));
 // Esc zwalnia kursor bez zdarzenia klawisza: w meczu to pauza
 controls.addEventListener('unlock', () => {
   if (appMode === 'match' && match.active && !match.paused) togglePause();
@@ -841,7 +850,12 @@ function animate() {
   mainMenu.update(pad);
   pauseMenu.update(pad);
   if (appMode === 'match' && pad.pressed(BTN.MENU)) togglePause();
-  if (appMode === 'match' && !match.paused && pad.pressed(BTN.VIEW)) updateCameraLabel(match.cycleCamera());
+  if (appMode === 'match' && !match.paused) {
+    if (pad.pressed(BTN.VIEW)) updateCameraLabel(match.cycleCamera());
+    if (pad.pressed(BTN.UP)) updateTvLabel(match.stepTvHeight(1));
+    if (pad.pressed(BTN.DOWN)) updateTvLabel(match.stepTvHeight(-1));
+    if (pad.pressed(BTN.LB)) match.switchNearest();
+  }
   if (appMode === 'match' && pad.pressed(BTN.A)) match.skip();          // (A we wstępie: pominięcie)
   if (match.firstPerson) {
     // (kamerę prowadzi mecz)

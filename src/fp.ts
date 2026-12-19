@@ -22,6 +22,13 @@ export type CameraMode = 'fp' | 'follow' | 'tv';
 export const CAMERA_MODES: CameraMode[] = ['fp', 'follow', 'tv'];
 export const CAMERA_LABEL: Record<CameraMode, string> = { fp: 'z oczu', follow: 'za zawodnikiem', tv: 'telewizyjna' };
 
+/** wysokości kamery telewizyjnej: położenie na trybunie głównej (x, y) i ogniskowa (pionowe pole widzenia) */
+export const TV_HEIGHTS = [
+  { label: 'niska', x: -50, y: 10, fov: 38 },
+  { label: 'średnia', x: -60, y: 19, fov: 34 },
+  { label: 'wysoka', x: -64, y: 34, fov: 38 }
+];
+
 /** zamiary gracza w tej klatce (wykonuje je mecz, zależnie od tego, czy gracz ma piłkę) */
 export interface Intent {
   move: THREE.Vector3;          // kierunek ruchu (xz, długość 0..1)
@@ -48,6 +55,8 @@ const _s = new THREE.Vector3();
 export class FirstPerson {
   player: Player | null = null;
   mode: CameraMode = 'fp';
+  /** indeks w TV_HEIGHTS */
+  tvHeight = 1;
   /** spojrzenie / obrót kamery (yaw 0 patrzy w −z) */
   yaw = 0;
   pitch = 0;
@@ -94,6 +103,17 @@ export class FirstPerson {
     this.applyMode();
   }
 
+  /** inny sterowany zawodnik (zmiana w kamerze telewizyjnej): bez ruszania ustawień kamery */
+  retarget(p: Player) {
+    const old = this.player;
+    if (old) { old.hideHead(false); old.post = null; }
+    this.player = p;
+    p.post = (dt) => this.arms(p, dt);
+    p.hideHead(this.mode === 'fp');
+    this.bodyYawPrev = p.yaw;
+    if (this.mode === 'fp') this.placed = false;
+  }
+
   detach() {
     const p = this.player;
     if (p) { p.hideHead(false); p.post = null; }
@@ -124,7 +144,7 @@ export class FirstPerson {
     const fp = this.mode === 'fp';
     this.player?.hideHead(fp);
     this.camera.near = fp ? 0.06 : 0.2;
-    this.camera.fov = fp ? FP_FOV : this.mode === 'follow' ? 62 : 34;
+    this.camera.fov = fp ? FP_FOV : this.mode === 'follow' ? 62 : TV_HEIGHTS[this.tvHeight].fov;
     this.camera.updateProjectionMatrix();
   }
 
@@ -330,10 +350,18 @@ export class FirstPerson {
     cam.lookAt(target.x - Math.sin(this.yaw) * 3, 1.1, target.z - Math.cos(this.yaw) * 3);
   }
 
-  /** telewizyjna: z wysokości trybuny głównej (zachód), jedzie wzdłuż boiska za piłką */
+  /** wysokość kamery telewizyjnej o krok (+1 wyżej, −1 niżej); zwraca nazwę */
+  setTvHeight(i: number) {
+    this.tvHeight = THREE.MathUtils.clamp(i, 0, TV_HEIGHTS.length - 1);
+    if (this.mode === 'tv') { this.camera.fov = TV_HEIGHTS[this.tvHeight].fov; this.camera.updateProjectionMatrix(); }
+    return TV_HEIGHTS[this.tvHeight].label;
+  }
+
+  /** telewizyjna: z trybuny głównej (zachód), jedzie wzdłuż boiska za piłką; wysokość z TV_HEIGHTS */
   private broadcast(dt: number) {
     const f = this.focusNow;
-    const pos = _w.set(-60, 19, THREE.MathUtils.clamp(f.z * 0.8, -42, 42));
+    const h = TV_HEIGHTS[this.tvHeight];
+    const pos = _w.set(h.x, h.y, THREE.MathUtils.clamp(f.z * 0.8, -42, 42));
     if (!this.placed) { this.cam.copy(pos); this.focusNow.copy(this.focus); this.placed = true; }
     this.cam.lerp(pos, 1 - Math.exp(-dt * 2));
     const cam = this.camera;

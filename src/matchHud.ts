@@ -79,14 +79,19 @@ export class MatchHud {
     el.style.transform = `translate(-50%, ${m.far ? '-100%' : '-50%'}) rotate(${m.far ? 0 : m.angle}rad)`;
   }
 
-  /** znacznik nad sterowanym zawodnikiem (kamery z zewnątrz) */
-  setUserMarker(m: { x: number; y: number } | null) {
+  /** znacznik nad sterowanym zawodnikiem (kamery z zewnątrz): numer i nazwisko, pasek kondycji */
+  setUserMarker(m: { x: number; y: number } | null, name = '', stamina = 1) {
     const el = this.userMarker;
     el.classList.toggle('on', m !== null);
     if (!m) return;
+    if (name !== this.userName) { this.userName = name; this.userLabel.textContent = name; }
+    this.userStamina.style.width = `${Math.round(stamina * 100)}%`;
     el.style.left = `${(m.x * 100).toFixed(2)}%`;
     el.style.top = `${(m.y * 100).toFixed(2)}%`;
   }
+  private userName = '';
+  private readonly userLabel = this.root.querySelector('.mh-user-name') as HTMLElement;
+  private readonly userStamina = this.root.querySelector('.mh-user-stamina') as HTMLElement;
 
   setHint(text: string | null) {
     this.hint.hidden = !text;

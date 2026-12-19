@@ -85,9 +85,11 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
   | przepchnięcie / wślizg / główka wprost | E / Q / Spacja | — |
   | rozglądanie (z oczu), obrót kamery (za zawodnikiem) | mysz | prawa gałka |
   | kamera: z oczu → za zawodnikiem → telewizyjna | V | View |
+  | zmiana zawodnika (kamera telewizyjna): partner najbliżej piłki | Tab | LB |
+  | wysokość kamery telewizyjnej: niska / średnia / wysoka | Z | krzyżak ↑ ↓ |
   | pauza | Esc | Menu |
 
-  Z oczu celuje się wzrokiem (wysokość strzału ze spojrzenia); w kamerach z zewnątrz kierunkiem ruchu (strzał w stronę bramki trafia w miejsce na linii z wychylenia, wysokość z siły). Strzałka na krawędzi ekranu pokazuje piłkę poza kadrem, żółty grot — daleką piłkę; w kamerach z zewnątrz znacznik „10” nad sterowanym zawodnikiem.
+  Z oczu celuje się wzrokiem (wysokość strzału ze spojrzenia); w kamerach z zewnątrz kierunkiem ruchu (strzał w stronę bramki trafia w miejsce na linii z wychylenia, wysokość z siły). Strzałka na krawędzi ekranu pokazuje piłkę poza kadrem, żółty grot — daleką piłkę; w kamerach z zewnątrz nad sterowanym zawodnikiem numer i nazwisko z paskiem kondycji, a pod nim pierścień z grotem w stronę biegu. W kamerze telewizyjnej, jak w FIFA, sterowanie przechodzi samo na partnera, który przejmie piłkę (po podaniu, odbiorze); wysokość tej kamery także w menu meczu i w pauzie.
 - **[P]:** Drużyna ŁKS w strojach z sezonu mistrzowskiego 1997/98: pierwsze naciśnięcie — wybiegnięcie z tunelu harmonijkowego, rząd przy linii środkowej przodem do trybuny głównej, potem rozbiegnięcie na pozycje (4-4-2); drugie — rozgrzewka z piłkami (pary podające, żonglerka, ćwiczenia, dośrodkowania do bramkarza); trzecie — drużyna schodzi.
 - **[K]:** Tryb Kibice: flagi kibiców na siatce Galery (KOZINY, FORZA ŁKS, BAŁUTY, TEOFILÓW…, z meczu z Cracovią 5.03.2012).
 - **[V]:** Przełączanie trybu: Spacer (widok FPV z kolizjami, grawitacją i wchodzeniem po stopniach do 48 cm) / Dron (lot swobodny).
@@ -149,7 +151,8 @@ pobrane z konta Mixamo, poza gitem) przeniesione na kości modelu względem pozy
 mikserami, piłki z 32 łat liczone w shaderze, miękkie cienie na murawie od słońca albo od czterech masztów.
 
 Na plecach nazwiska z wyjściowych składów derbów ŁKS – Widzew 2:3 z 8 listopada 1997 (I liga, 15. kolejka;
-[90minut.pl](http://www.90minut.pl/mecz.php?id_mecz=69619)), numery 1–11 w kolejności ze strony.
+[90minut.pl](http://www.90minut.pl/mecz.php?id_mecz=69619)), numery 1–11 w kolejności ze strony; składy w `src/squads.json`
+(czyta je gra i `tools/players/kit_textures.py`).
 
 Mecz (`src/match.ts`, menu główne): kamera w miejscu oczu sterowanego zawodnika (`src/fp.ts`): pozycja stawu głowy z
 animacji, wygładzona poziomo, z kołysaniem kroku; głowa zwinięta w punkt cofnięty do wnętrza tułowia (skóra szyi nie
