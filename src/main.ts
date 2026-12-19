@@ -396,7 +396,7 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'KeyZ') updateTvLabel(match.stepTvHeight(1, true));
     else if (e.code === 'Tab') { e.preventDefault(); match.switchNearest(); }
     else if (e.code === 'Enter') match.skip();
-    else if (['KeyE', 'KeyQ', 'Space', 'KeyF', 'KeyR'].includes(e.code)) match.fp.key(e.code);
+    else if (['KeyE', 'KeyQ', 'Space', 'KeyF', 'KeyR', 'KeyC', 'KeyX', 'KeyT', 'KeyG'].includes(e.code)) match.fp.key(e.code);
     else if (e.code === 'KeyM') ambience.setMuted(!ambience.muted);
     return;
   }
@@ -428,6 +428,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
+  if (appMode === 'match') match.fp.keyUp(e.code);
   switch (e.code) {
     case 'KeyW': keys.forward = false; break;
     case 'KeyS': keys.backward = false; break;

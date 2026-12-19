@@ -11,8 +11,10 @@ import { BTN, type Pad } from './gamepad';
  * - telewizyjna (jak w PES): z trybuny głównej, jedzie wzdłuż linii za piłką.
  * Ruch zawsze względem kamery. Efekty: wstrząs z „traumy” (kopnięcie, zderzenie), szersze pole widzenia w sprincie,
  * przechył w skrętach, praca rąk w biegu i przepchnięcie oburącz (proceduralnie, na kościach ramion po mikserze).
- * Przyciski jak w FIFA: A podanie (bez piłki: pressing), B strzał (bez piłki: główka / przepchnięcie), X górą (bez
- * piłki: wślizg), Y prostopadła, RT sprint; klawiatura: PPM, LPM, F, R, Shift, oraz E, Q, Spacja wprost.
+ * Przyciski jak w FIFA (układ klasyczny): A podanie (bez piłki: pressing), B strzał (bez piłki: główka /
+ * przepchnięcie), X górą (bez piłki: wślizg), Y prostopadła, RT sprint; z RB: mocne podanie (RB+A), mocne górą
+ * (RB+X), strzał techniczny (RB+B); z LB: prostopadła górą (LB+Y, z RB mocna). Klawiatura: PPM, LPM, F, R, Shift;
+ * C mocne podanie, X mocne górą, T prostopadła górą, G strzał techniczny; E, Q, Spacja wprost.
  */
 export interface Input {
   forward: boolean; backward: boolean; left: boolean; right: boolean; sprint: boolean;
@@ -38,6 +40,9 @@ export interface Intent {
   press: boolean;               // trzymane A/PPM bez piłki: doskok do rywala z piłką
   lob: boolean;                 // górą / dośrodkowanie (F, X)
   through: boolean;             // prostopadła (R, Y)
+  driven: boolean;              // mocne (RB / C, X): podanie po ziemi, górą, prostopadła
+  lofted: boolean;              // prostopadła górą (LB+Y / T)
+  finesse: boolean;             // strzał techniczny, podkręcony (RB+B / G)
   shove: boolean;               // E
   slide: boolean;               // Q
   jump: boolean;                // Spacja
@@ -64,7 +69,7 @@ export class FirstPerson {
   control = false;
   readonly intent: Intent = {
     move: new THREE.Vector3(), sprint: false, shoot: null, pass: false, press: false, lob: false, through: false,
-    shove: false, slide: false, jump: false
+    driven: false, lofted: false, finesse: false, shove: false, slide: false, jump: false
   };
   /** naładowanie strzału 0..1 (LPM / B wciśnięty) */
   charge = 0;
@@ -83,7 +88,9 @@ export class FirstPerson {
   private idleLook = 0;
   private savedNear = 0.2;
   private savedFov = 65;
-  private readonly queued = { pass: false, lob: false, through: false, shove: false, slide: false, jump: false };
+  private readonly queued = { pass: false, lob: false, through: false, shove: false, slide: false, jump: false, driven: false, lofted: false };
+  /** strzał techniczny: ustalany przy naciśnięciu */
+  private finesseShot = false;
   private pressHeld = false;
   /** 1: zerknięcie w dół (prowadzenie piłki); tylko kamera, nie celowanie */
   glance = 0;
@@ -162,10 +169,11 @@ export class FirstPerson {
     else if (b === 2) { if (down) this.queued.pass = true; this.pressHeld = down; }
   }
 
-  private chargeButton(down: boolean) {
-    if (down) { this.charging = true; this.charge = 0; } else if (this.charging) {
+  private chargeButton(down: boolean, finesse = false) {
+    if (down) { this.charging = true; this.charge = 0; this.finesseShot = finesse; } else if (this.charging) {
       this.charging = false;
       this.intent.shoot = Math.max(0.12, this.charge);
+      this.intent.finesse = this.finesseShot;
       this.charge = 0;
     }
   }
@@ -176,6 +184,14 @@ export class FirstPerson {
     else if (code === 'Space') this.queued.jump = true;
     else if (code === 'KeyF') this.queued.lob = true;
     else if (code === 'KeyR') this.queued.through = true;
+    else if (code === 'KeyC') { this.queued.pass = true; this.queued.driven = true; }
+    else if (code === 'KeyX') { this.queued.lob = true; this.queued.driven = true; }
+    else if (code === 'KeyT') { this.queued.through = true; this.queued.lofted = true; }
+    else if (code === 'KeyG') this.chargeButton(true, true);
+  }
+
+  keyUp(code: string) {
+    if (code === 'KeyG' && this.finesseShot) this.chargeButton(false);
   }
 
   /** odczyt zamiarów na tę klatkę (potem kasowane); `pad` po poll() */
@@ -188,11 +204,12 @@ export class FirstPerson {
         this.pitch = THREE.MathUtils.clamp(this.pitch - pad.look.y * 1.8 * dt, this.mode === 'fp' ? -1.35 : -1.0, this.mode === 'fp' ? 1.25 : 0.2);
         this.idleLook = 0;
       }
-      if (pad.pressed(BTN.B)) this.chargeButton(true);
+      const rb = pad.down(BTN.RB), lb = pad.down(BTN.LB);
+      if (pad.pressed(BTN.B)) this.chargeButton(true, rb);
       if (pad.released(BTN.B)) this.chargeButton(false);
-      if (pad.pressed(BTN.A)) this.queued.pass = true;
-      if (pad.pressed(BTN.X)) this.queued.lob = true;
-      if (pad.pressed(BTN.Y)) this.queued.through = true;
+      if (pad.pressed(BTN.A)) { this.queued.pass = true; this.queued.driven = rb; }
+      if (pad.pressed(BTN.X)) { this.queued.lob = true; this.queued.driven = rb; }
+      if (pad.pressed(BTN.Y)) { this.queued.through = true; this.queued.driven = rb; this.queued.lofted = lb; }
     }
     if (this.charging) this.charge = Math.min(1, this.charge + dt / 0.85);
     let f = (input.forward ? 1 : 0) - (input.backward ? 1 : 0), r = (input.right ? 1 : 0) - (input.left ? 1 : 0);
@@ -206,10 +223,13 @@ export class FirstPerson {
     i.pass = this.queued.pass;
     i.lob = this.queued.lob;
     i.through = this.queued.through;
+    i.driven = this.queued.driven;
+    i.lofted = this.queued.lofted;
     i.shove = this.queued.shove;
     i.slide = this.queued.slide;
     i.jump = this.queued.jump;
     this.queued.pass = this.queued.lob = this.queued.through = this.queued.shove = this.queued.slide = this.queued.jump = false;
+    this.queued.driven = this.queued.lofted = false;
     if (!this.control) {
       i.shoot = null;
       i.pass = i.lob = i.through = i.shove = i.slide = i.jump = i.press = false;

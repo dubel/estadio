@@ -156,7 +156,8 @@ export class Match {
 
   /** Tab / LB: partner najbliżej piłki (z piłką: ten, kto ją ma) */
   switchNearest() {
-    if (this.fp.mode !== 'tv' || !this.fp.control) return;
+    // (z piłką LB to modyfikator: prostopadła górą)
+    if (this.fp.mode !== 'tv' || !this.fp.control || this.owner === this.user) return;
     const b = this.ball.position;
     if (this.owner && this.teamOf(this.owner) === this.home && this.owner !== this.home.players[0]) { this.switchTo(this.owner); return; }
     let best: Player | null = null, bd = Infinity;
@@ -390,12 +391,12 @@ export class Match {
     const hasBall = this.inReach(u);
     const shot = fp.consumeShot();
     if (shot !== null) {
-      if (hasBall) this.userShot(shot);
+      if (hasBall) this.userShot(shot, i.finesse);
       else if (this.headerChance(u)) this.userHeader();
       else this.userShove();
-    } else if (i.pass && hasBall) this.userPass('ground');
-    else if (i.lob) { if (hasBall) this.userPass('lob'); else this.userSlide(); }
-    else if (i.through && hasBall) this.userPass('through');
+    } else if (i.pass && hasBall) this.userPass('ground', i.driven);
+    else if (i.lob) { if (hasBall) this.userPass('lob', i.driven); else this.userSlide(); }
+    else if (i.through && hasBall) this.userPass(i.lofted ? 'lobThrough' : 'through', i.driven);
     else if (i.shove) this.userShove();
     else if (i.slide) this.userSlide();
     else if (i.jump) this.userHeader();
@@ -427,7 +428,11 @@ export class Match {
     return out.copy(u.forward);
   }
 
-  private userShot(power: number) {
+  /**
+   * strzał: siła 0..1 z ładowania; techniczny (RB+B / G): wolniejszy, celniejszy, mocno podkręcony do środka bramki
+   * (w kamerach z zewnątrz w dalszy słupek)
+   */
+  private userShot(power: number, finesse = false) {
     const u = this.user, fp = this.fp;
     const running = flat(u.vel) > 2.2;
     const c = this.home.timing.kick.ShotRun;
@@ -438,9 +443,10 @@ export class Match {
       timeScale: ts, travel: running ? Math.min(flat(u.vel), 3.2) : 0.8, contact: c.t,
       onContact: () => {
         if (!this.inReach(u, 1.3)) { this.sfx.whoosh(); return; }
-        const speed = 11 + 23 * power;
+        const speed = finesse ? 10 + 15 * power : 11 + 23 * power;
         const sprinting = flat(u.vel) > 5.5;
-        const err = 0.012 + 0.06 * Math.max(0, power - 0.85) / 0.15 + (sprinting ? 0.02 : 0);
+        const err = (0.012 + 0.06 * Math.max(0, power - 0.85) / 0.15 + (sprinting ? 0.02 : 0)) * (finesse ? 0.5 : 1);
+        const goalZ = -this.home.side * PITCH.halfL;
         let v: THREE.Vector3;
         if (fp.mode === 'fp') {
           // z celownika; pod górę dodatkowo na opad piłki, patrząc w ziemię — strzał po ziemi
@@ -449,21 +455,24 @@ export class Match {
           v = new THREE.Vector3(-Math.sin(yaw) * Math.cos(elev), Math.sin(elev), -Math.cos(yaw) * Math.cos(elev)).multiplyScalar(speed);
         } else {
           // bez celownika: w stronę bramki rywala, gdy kierunek mniej więcej na nią (miejsce na linii z wychylenia),
-          // wysokość z siły; inaczej płasko przed siebie
-          const goalZ = -this.home.side * PITCH.halfL;
+          // wysokość z siły; inaczej płasko przed siebie. Techniczny: w dalszy słupek, wycelowany obok (podkręcenie
+          // wprowadza piłkę do bramki)
           const t = (goalZ - this.ball.position.z) / (dir.z || 1e-3);
-          const x = this.ball.position.x + dir.x * t;
+          let x = this.ball.position.x + dir.x * t;
+          if (finesse) x = -Math.sign(this.ball.position.x || 1) * 4.4;
           if (t > 0 && Math.abs(x) < 12) {
-            const target = new THREE.Vector3(THREE.MathUtils.clamp(x, -3.3, 3.3) + rnd(-1, 1) * err * 20, 0, goalZ);
-            v = aimVelocity(this.ball.position, target, speed, 0.25 + 1.9 * power * power + rnd(-0.3, 0.3));
+            const target = new THREE.Vector3(THREE.MathUtils.clamp(x, finesse ? -4.6 : -3.3, finesse ? 4.6 : 3.3) + rnd(-1, 1) * err * 20, 0, goalZ);
+            v = aimVelocity(this.ball.position, target, speed, (finesse ? 0.6 + 0.9 * power : 0.25 + 1.9 * power * power) + rnd(-0.3, 0.3));
           } else {
             const yaw = Math.atan2(dir.x, dir.z) + (Math.random() - 0.5) * 2 * err;
             v = new THREE.Vector3(Math.sin(yaw), 0.08 + 0.1 * power, Math.cos(yaw)).multiplyScalar(speed);
           }
         }
         const side = -u.vel.x * Math.cos(fp.yaw) + u.vel.z * Math.sin(fp.yaw);
-        const curl = (Math.random() - 0.5) * 6 + THREE.MathUtils.clamp(side, -4, 4) * 2;
-        this.strike(u, v, new THREE.Vector3(0, curl, 0), power);
+        let curl = (Math.random() - 0.5) * 6 + THREE.MathUtils.clamp(side, -4, 4) * 2;
+        // techniczny: podkręcenie w stronę środka bramki (efekt Magnusa: boczne przyspieszenie (ω × v).x = ω·vz)
+        if (finesse) curl = -Math.sign(this.ball.position.x || 1) * Math.sign(v.z || 1) * 26;
+        this.strike(u, v, new THREE.Vector3(0, curl, 0), finesse ? 0.6 : power);
         fp.shake(0.18 + 0.4 * power);
         fp.kickFov(3 + 7 * power);
         if (power > 0.6) this.hitstop = 0.05 + 0.05 * power;
@@ -472,8 +481,11 @@ export class Match {
     fp.shake(0.05);
   }
 
-  /** podanie: po ziemi, górą (przy linii końcowej rywala: dośrodkowanie w pole karne), prostopadłe na wolne pole */
-  private userPass(kind: 'ground' | 'lob' | 'through') {
+  /**
+   * podanie: po ziemi, górą (przy linii końcowej rywala: dośrodkowanie w pole karne), prostopadłe na wolne pole,
+   * prostopadłe górą (nad obrońcami); `driven` (RB): mocniej i bardziej płasko
+   */
+  private userPass(kind: 'ground' | 'lob' | 'through' | 'lobThrough', driven = false) {
     const u = this.user, fp = this.fp;
     const look = this.aimDir();
     let best: Player | null = null, bestScore = 0.8;
@@ -486,6 +498,7 @@ export class Match {
       if (s > bestScore) { bestScore = s; best = t; }
     }
     const goalZ = -this.home.side * PITCH.halfL;
+    const lofted = kind === 'lob' || kind === 'lobThrough';
     const cross = kind === 'lob' && Math.abs(this.ball.position.x) > 16 && Math.abs(this.ball.position.z - goalZ) < 30;
     if (fp.mode !== 'fp') u.yaw = Math.atan2(look.x, look.z);
     const c = this.home.timing.kick.SoccerPass;
@@ -499,21 +512,29 @@ export class Match {
         if (cross) {
           // dośrodkowanie: między jedenastkę a pole bramkowe, do najlepiej ustawionego partnera
           to = new THREE.Vector3(rnd(-5, 5), 0, goalZ + this.home.side * rnd(6, 11));
-          v = aimVelocity(from, to, rnd(17, 20), rnd(1.4, 2.2));
+          // (mocne dośrodkowanie: szybciej i niżej, na głowę przed bramkarzem)
+          v = driven ? aimVelocity(from, to, rnd(23, 26), rnd(1.1, 1.6)) : aimVelocity(from, to, rnd(17, 20), rnd(1.4, 2.2));
         } else if (best) {
-          const ahead = kind === 'through' ? 6 : 0;
+          const ahead = kind === 'through' ? 6 : kind === 'lobThrough' ? 9 : 0;
           to = best.pos.clone().addScaledVector(best.vel, flat(_v.subVectors(best.pos, from)) / 12)
             .add(new THREE.Vector3(0, 0, -this.home.side * ahead));
           const d = flat(_w.subVectors(to, from));
-          v = kind === 'lob' ? aimVelocity(from, to, Math.min(22, 8 + d * 0.45), 0.5) : this.groundPass(from, to, kind === 'through' ? 1.5 : 4);
+          if (kind === 'lob') {
+            v = aimVelocity(from, to, driven ? Math.min(30, 14 + d * 0.4) : Math.min(22, 8 + d * 0.45), driven ? 0.9 : 0.5);
+          } else if (kind === 'lobThrough') {
+            // wysoko nad obrońcami, spada na wolne pole przed partnerem
+            v = aimVelocity(from, to, driven ? Math.min(24, 11 + d * 0.35) : Math.min(18, 7 + d * 0.3), 0.3);
+          } else {
+            v = this.groundPass(from, to, kind === 'through' ? (driven ? 6 : 1.5) : driven ? 10 : 4);
+          }
           this.brains.get(best)!.think = 0.3;
           this.receiver = { p: best, t: 3.5 };
         } else {
-          v = look.clone().multiplyScalar(kind === 'lob' ? 16 : 13);
-          if (kind === 'lob') v.y = 9;
+          v = look.clone().multiplyScalar((lofted ? 16 : 13) * (driven ? 1.4 : 1));
+          if (lofted) v.y = driven ? 7 : 9;
         }
-        if (to && kind !== 'lob' && !cross) v.multiplyScalar(PASS_PACE);
-        this.strike(u, v, null, 0.35);
+        if (to && !lofted && !cross && !driven) v.multiplyScalar(PASS_PACE);
+        this.strike(u, v, null, driven ? 0.6 : 0.35);
         fp.shake(0.08);
       }
     });
@@ -523,7 +544,7 @@ export class Match {
   private groundPass(from: THREE.Vector3, to: THREE.Vector3, arrive = 4) {
     _w.subVectors(to, from).setY(0);
     const d = _w.length();
-    const v0 = Math.min(24, Math.sqrt(arrive * arrive + 2 * (this.ball.rolling + 1.2) * d));
+    const v0 = Math.min(28, Math.sqrt(arrive * arrive + 2 * (this.ball.rolling + 1.2) * d));
     return _w.normalize().multiplyScalar(v0);
   }
 

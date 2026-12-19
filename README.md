@@ -80,16 +80,20 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
   | bieg / sprint | WASD / Shift | lewa gałka / RT |
   | podanie po ziemi; bez piłki: pressing (trzymane) | PPM | A |
   | strzał (przytrzymaj: siła); bez piłki: główka albo przepchnięcie | LPM | B |
+  | strzał techniczny (wolniejszy, podkręcony do środka bramki) | G | RB + B |
+  | mocne podanie po ziemi | C | RB + A |
   | górą, przy linii końcowej dośrodkowanie; bez piłki: wślizg | F | X |
+  | mocne górą / mocne dośrodkowanie (płasko, szybko) | X | RB + X |
   | prostopadła | R | Y |
+  | prostopadła górą (nad obrońcami; z RB mocna) | T | LB + Y |
   | przepchnięcie / wślizg / główka wprost | E / Q / Spacja | — |
   | rozglądanie (z oczu), obrót kamery (za zawodnikiem) | mysz | prawa gałka |
   | kamera: z oczu → za zawodnikiem → telewizyjna | V | View |
-  | zmiana zawodnika (kamera telewizyjna): partner najbliżej piłki | Tab | LB |
+  | zmiana zawodnika (kamera telewizyjna, bez piłki): partner najbliżej piłki | Tab | LB |
   | wysokość kamery telewizyjnej: niska / średnia / wysoka | Z | krzyżak ↑ ↓ |
   | pauza | Esc | Menu |
 
-  Z oczu celuje się wzrokiem (wysokość strzału ze spojrzenia); w kamerach z zewnątrz kierunkiem ruchu (strzał w stronę bramki trafia w miejsce na linii z wychylenia, wysokość z siły). Strzałka na krawędzi ekranu pokazuje piłkę poza kadrem, żółty grot — daleką piłkę; w kamerach z zewnątrz nad sterowanym zawodnikiem numer i nazwisko z paskiem kondycji, a pod nim pierścień z grotem w stronę biegu. W kamerze telewizyjnej, jak w FIFA, sterowanie przechodzi samo na partnera, który przejmie piłkę (po podaniu, odbiorze); wysokość tej kamery także w menu meczu i w pauzie.
+  Z oczu celuje się wzrokiem (wysokość strzału ze spojrzenia); w kamerach z zewnątrz kierunkiem ruchu (strzał w stronę bramki trafia w miejsce na linii z wychylenia, wysokość z siły). Strzałka na krawędzi ekranu pokazuje piłkę poza kadrem, żółty grot — daleką piłkę; w kamerach z zewnątrz nad sterowanym zawodnikiem numer i nazwisko (białe z czarną obwódką) z paskiem kondycji, a pod nim pierścień z grotem w stronę biegu. W kamerze telewizyjnej, jak w FIFA, sterowanie przechodzi samo na partnera, który przejmie piłkę (po podaniu, odbiorze); wysokość tej kamery także w menu meczu i w pauzie.
 - **[P]:** Drużyna ŁKS w strojach z sezonu mistrzowskiego 1997/98: pierwsze naciśnięcie — wybiegnięcie z tunelu harmonijkowego, rząd przy linii środkowej przodem do trybuny głównej, potem rozbiegnięcie na pozycje (4-4-2); drugie — rozgrzewka z piłkami (pary podające, żonglerka, ćwiczenia, dośrodkowania do bramkarza); trzecie — drużyna schodzi.
 - **[K]:** Tryb Kibice: flagi kibiców na siatce Galery (KOZINY, FORZA ŁKS, BAŁUTY, TEOFILÓW…, z meczu z Cracovią 5.03.2012).
 - **[V]:** Przełączanie trybu: Spacer (widok FPV z kolizjami, grawitacją i wchodzeniem po stopniach do 48 cm) / Dron (lot swobodny).
