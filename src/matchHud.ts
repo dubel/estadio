@@ -18,8 +18,15 @@ export class MatchHud {
   private bannerLeft = 0;
   private last = { score: '', clock: '', power: -1, stamina: -1 };
 
+  /** kamera meczu na <body data-cam>: w telewizyjnej bez celownika i kursora (src/style.css) */
+  setCamera(mode: string | null) {
+    if (mode === null) delete document.body.dataset.cam;
+    else if (document.body.dataset.cam !== mode) document.body.dataset.cam = mode;
+  }
+
   show(on: boolean) {
     this.root.hidden = !on;
+    if (!on) this.setCamera(null);
     if (!on) { this.marker.classList.remove('on'); this.userMarker.classList.remove('on'); }
     if (!on) this.banner.classList.remove('on');
   }

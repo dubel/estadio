@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Player } from './team';
+import { rotateWorld, type Player } from './team';
 import { BTN, type Pad } from './gamepad';
 
 /**
@@ -46,13 +46,12 @@ export interface Intent {
   shove: boolean;               // E
   slide: boolean;               // Q
   jump: boolean;                // Spacja
+  shield: boolean;              // trzymane LT / lewy Alt: z piłką osłona (plecami do rywala), bez — krycie bokiem (jockey)
 }
 
 const FP_FOV = 82;
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
-const _q = new THREE.Quaternion();
-const _qp = new THREE.Quaternion();
 const _r = new THREE.Quaternion();
 const _f = new THREE.Vector3();
 const _s = new THREE.Vector3();
@@ -69,7 +68,7 @@ export class FirstPerson {
   control = false;
   readonly intent: Intent = {
     move: new THREE.Vector3(), sprint: false, shoot: null, pass: false, press: false, lob: false, through: false,
-    driven: false, lofted: false, finesse: false, shove: false, slide: false, jump: false
+    driven: false, lofted: false, finesse: false, shove: false, slide: false, jump: false, shield: false
   };
   /** naładowanie strzału 0..1 (LPM / B wciśnięty) */
   charge = 0;
@@ -84,6 +83,7 @@ export class FirstPerson {
   private roll = 0;
   private bodyYawPrev = 0;
   private shoveT = -1;
+  private shieldHeld = false;
   private t = 0;
   private idleLook = 0;
   private savedNear = 0.2;
@@ -147,6 +147,9 @@ export class FirstPerson {
     return this.mode;
   }
 
+  /** ustawienia kamery trybu (po przerywniku, powtórce) */
+  refreshCamera() { this.placed = false; this.applyMode(); }
+
   private applyMode() {
     const fp = this.mode === 'fp';
     this.player?.hideHead(fp);
@@ -179,7 +182,8 @@ export class FirstPerson {
   }
 
   key(code: string) {
-    if (code === 'KeyE') this.queued.shove = true;
+    if (code === 'AltLeft') this.shieldHeld = true;
+    else if (code === 'KeyE') this.queued.shove = true;
     else if (code === 'KeyQ') this.queued.slide = true;
     else if (code === 'Space') this.queued.jump = true;
     else if (code === 'KeyF') this.queued.lob = true;
@@ -191,6 +195,7 @@ export class FirstPerson {
   }
 
   keyUp(code: string) {
+    if (code === 'AltLeft') this.shieldHeld = false;
     if (code === 'KeyG' && this.finesseShot) this.chargeButton(false);
   }
 
@@ -220,6 +225,7 @@ export class FirstPerson {
     if (i.move.lengthSq() > 1) i.move.normalize();
     i.sprint = (input.sprint || pad.sprint > 0.3) && (this.mode === 'fp' ? f > 0 : i.move.lengthSq() > 0.25);
     i.press = this.pressHeld || pad.down(BTN.A);
+    i.shield = this.shieldHeld || (pad.connected && pad.down(BTN.LT));
     i.pass = this.queued.pass;
     i.lob = this.queued.lob;
     i.through = this.queued.through;
@@ -232,7 +238,7 @@ export class FirstPerson {
     this.queued.driven = this.queued.lofted = false;
     if (!this.control) {
       i.shoot = null;
-      i.pass = i.lob = i.through = i.shove = i.slide = i.jump = i.press = false;
+      i.pass = i.lob = i.through = i.shove = i.slide = i.jump = i.press = i.shield = false;
       this.charging = false;
       this.charge = 0;
     }
@@ -428,12 +434,3 @@ export class FirstPerson {
   }
 }
 
-/** obrót kości o `r` w przestrzeni świata */
-function rotateWorld(bone: THREE.Object3D, r: THREE.Quaternion) {
-  const parent = bone.parent;
-  if (!parent) return;
-  bone.getWorldQuaternion(_q);
-  _q.premultiply(r);
-  parent.getWorldQuaternion(_qp);
-  bone.quaternion.copy(_qp.invert().multiply(_q));
-}

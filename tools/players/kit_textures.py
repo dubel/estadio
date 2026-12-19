@@ -25,6 +25,7 @@ BLACK = (22, 22, 24)
 FONT = "/usr/share/fonts/noto/NotoSans-CondensedBlack.ttf"
 # nazwiska na plecach: składy z src/squads.json (wspólne z grą: znacznik sterowanego zawodnika)
 import json  # noqa: E402
+import shutil  # noqa: E402
 SQUADS = {k: v for k, v in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../src/squads.json"),
                                             encoding="utf-8")).items() if not k.startswith("_")}
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -235,30 +236,60 @@ def plain(color, n=64):
 
 
 # stroje: przód, tył z numerem, bramkarz; kolory spodenek i getr (sRGB) czyta też tools/players/build_from_glb.py
+PURPLE = (88, 34, 118)
+PATCH_REF = os.path.join(HERE, "naszywka_sedziow.png")      # naszywka Kolegium Sędziów PZPN (wycięta ze zdjęcia)
+
+
+def referee_half(front_side):
+    """sędzia: pionowe pasy fioletowo-czarne (4,5 cm), czarny kołnierz; z przodu naszywka na lewej piersi"""
+    X, Z = grid()
+    img = np.empty(X.shape + (3,), np.uint8)
+    img[:] = BLACK
+    img[((X + 1) / 0.09) % 1.0 < 0.5] = PURPLE
+    im = Image.fromarray(img)
+    collar(ImageDraw.Draw(im), front=front_side, stripe=BLACK)
+    if front_side:
+        crest_rgba(im, PATCH_REF, 0.09, ARMPIT + 0.07, 0.09)
+    return im
+
+
 KITS = {
     "lks": dict(front=front, back=lambda n, name=None: back(n, name=name), keeper=lambda name=None: goalkeeper(name=name),
                 shorts=(196, 22, 36), socks=(236, 236, 232), keeper_shorts=(30, 30, 32)),
     "widzew": dict(front=widzew_front, back=widzew_back, keeper=lambda name=None: goalkeeper(NAVY, (14, 24, 60), name=name),
                    shorts=(26, 26, 28), socks=(236, 200, 30), keeper_shorts=(30, 30, 32)),
+    # sędzia i liniowi (bez numerów): fioletowo-czarne pasy, czarne spodenki i getry
+    "sedzia": dict(front=lambda: referee_half(True), back=lambda n, name=None: referee_half(False),
+                   keeper=lambda name=None: _full(referee_half(True), referee_half(False)),
+                   shorts=(22, 22, 24), socks=(22, 22, 24), keeper_shorts=(22, 22, 24)),
 }
+
+
+def _full(front_im, back_im):
+    out = Image.new("RGB", (SIZE, SIZE))
+    out.paste(front_im, (0, 0))
+    out.paste(back_im, (SIZE // 2, 0))
+    return out
 
 
 def main(out):
     for name, kit in KITS.items():
         d = os.path.join(out, "kits", name)
+        shutil.rmtree(d, ignore_errors=True)            # numery zmieniają się ze składem: bez starych koszulek
         os.makedirs(d, exist_ok=True)
         f = kit["front"]()
         shirt = Image.new("RGB", (SIZE, SIZE))
         shirt.paste(f, (0, 0))
         shirt.paste(kit["back"](None), (SIZE // 2, 0))
         shirt.save(os.path.join(d, "koszulka.png"))
-        squad = SQUADS.get(name, [None] * 11)
-        kit["keeper"](squad[0]).save(os.path.join(d, "koszulka_bramkarz.png"))
-        # numery 2–11 (zawodnicy z pola): koszulka z numerem na plecach
-        for n in range(2, 12):
+        # skład: [nazwisko, numer] w kolejności ustawienia (0: bramkarz); sędzia bez składu — jedna koszulka „02”
+        squad = SQUADS.get(name, [[None, 1], [None, 2]])
+        kit["keeper"](squad[0][0]).save(os.path.join(d, "koszulka_bramkarz.png"))
+        # zawodnicy z pola: koszulka z numerem z transmisji (koszulka_NN.png) i nazwiskiem na plecach
+        for surname, n in squad[1:]:
             im = Image.new("RGB", (SIZE, SIZE))
             im.paste(f, (0, 0))
-            im.paste(kit["back"](n, name=squad[n - 1]), (SIZE // 2, 0))
+            im.paste(kit["back"](n, name=surname), (SIZE // 2, 0))
             im.save(os.path.join(d, f"koszulka_{n:02d}.png"))
         print(f"[kit] {name} → {d}")
 

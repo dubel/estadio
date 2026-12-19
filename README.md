@@ -79,7 +79,9 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
   |---|---|---|
   | bieg / sprint | WASD / Shift | lewa gałka / RT |
   | podanie po ziemi; bez piłki: pressing (trzymane) | PPM | A |
-  | strzał (przytrzymaj: siła); bez piłki: główka albo przepchnięcie | LPM | B |
+  | strzał (przytrzymaj: siła); bez piłki: odbiór przy rywalu z piłką, główka (strzał) do lecącej piłki, inaczej przepchnięcie | LPM | B |
+  | osłona piłki plecami do rywala (z piłką), krycie bokiem bez sprintu (bez piłki) | lewy Alt (trzymany) | LT |
+  | główka do lecącej piłki: zgranie do partnera / wybicie | PPM / F | A / X |
   | strzał techniczny (wolniejszy, podkręcony do środka bramki) | G | RB + B |
   | mocne podanie po ziemi | C | RB + A |
   | górą, przy linii końcowej dośrodkowanie; bez piłki: wślizg | F | X |
@@ -91,7 +93,9 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
   | kamera: z oczu → za zawodnikiem → telewizyjna | V | View |
   | zmiana zawodnika (kamera telewizyjna, bez piłki): partner najbliżej piłki | Tab | LB |
   | wysokość kamery telewizyjnej: niska / średnia / wysoka | Z | krzyżak ↑ ↓ |
+  | pressing drużyny: niski / średni / wysoki | ← → | krzyżak ← → |
   | pauza | Esc | Menu |
+  | pominięcie wstępu, przerywnika z kartką, cieszynki i powtórki | Enter | A |
 
   Z oczu celuje się wzrokiem (wysokość strzału ze spojrzenia); w kamerach z zewnątrz kierunkiem ruchu (strzał w stronę bramki trafia w miejsce na linii z wychylenia, wysokość z siły). Strzałka na krawędzi ekranu pokazuje piłkę poza kadrem, żółty grot — daleką piłkę; w kamerach z zewnątrz nad sterowanym zawodnikiem numer i nazwisko (białe z czarną obwódką) z paskiem kondycji, a pod nim pierścień z grotem w stronę biegu. W kamerze telewizyjnej, jak w FIFA, sterowanie przechodzi samo na partnera, który przejmie piłkę (po podaniu, odbiorze); wysokość tej kamery także w menu meczu i w pauzie.
 - **[P]:** Drużyna ŁKS w strojach z sezonu mistrzowskiego 1997/98: pierwsze naciśnięcie — wybiegnięcie z tunelu harmonijkowego, rząd przy linii środkowej przodem do trybuny głównej, potem rozbiegnięcie na pozycje (4-4-2); drugie — rozgrzewka z piłkami (pary podające, żonglerka, ćwiczenia, dośrodkowania do bramkarza); trzecie — drużyna schodzi.
@@ -155,8 +159,9 @@ pobrane z konta Mixamo, poza gitem) przeniesione na kości modelu względem pozy
 mikserami, piłki z 32 łat liczone w shaderze, miękkie cienie na murawie od słońca albo od czterech masztów.
 
 Na plecach nazwiska z wyjściowych składów derbów ŁKS – Widzew 2:3 z 8 listopada 1997 (I liga, 15. kolejka;
-[90minut.pl](http://www.90minut.pl/mecz.php?id_mecz=69619)), numery 1–11 w kolejności ze strony; składy w `src/squads.json`
-(czyta je gra i `tools/players/kit_textures.py`).
+[90minut.pl](http://www.90minut.pl/mecz.php?id_mecz=69619)), numery na koszulkach z plansz składów transmisji Canal+
+(ŁKS: 1, 3–11, 15; Widzew: 1, 2, 3, 5, 7, 9, 11, 13, 15, 16, 19); składy w `src/squads.json` (czyta je gra
+i `tools/players/kit_textures.py`).
 
 Mecz (`src/match.ts`, menu główne): kamera w miejscu oczu sterowanego zawodnika (`src/fp.ts`): pozycja stawu głowy z
 animacji, wygładzona poziomo, z kołysaniem kroku; głowa zwinięta w punkt cofnięty do wnętrza tułowia (skóra szyi nie
@@ -166,22 +171,65 @@ rąk w biegu i przepchnięcie oburącz dokładane proceduralnie na kościach ram
 względem tułowia (chód, trucht, bieg, sprint, krok odstawny, bieg tyłem, prowadzenie piłki), czynności z chwilą kontaktu
 zmierzoną w klipach (strzał, podanie, główka, wyrzut z autu, parady bramkarza startujące od środka klipu tak, by dłonie
 doszły do piłki w chwili jej przelotu). Piłka (`src/ball.ts`): opór powietrza, podkręcenie (Magnus), odbicia od murawy,
-słupków i poprzeczki, siatka bramki. AI pozostałych 21: ustawienie przesuwane za piłką, pressing najbliższego, odbiory
-i wślizgi, podania z oceną wolnej linii, strzały, bramkarz; aut, rożny, od bramki, gol, przerwa, koniec (zegar 6×).
+słupków i poprzeczki, siatka bramki. AI pozostałych 21: ustawienie przesuwane za piłką, pressing (poziom drużyny:
+niski — doskok dopiero na własnej połowie, blok cofnięty; wysoki — dwóch doskakuje na całym boisku, pomocnicy kryją
+krótko, blok wyżej), odbiory i wślizgi, podania z oceną wolnej linii, strzały, główki (wybicie, zgranie, strzał; do
+górnej piłki biegnie się w miejsce, gdzie spadnie), bramkarz; aut, rożny (atakujący w polu karnym, broniący w strefie),
+od bramki, rzut wolny, karny, gol, przerwa, koniec (zegar 6×). Rożny i rzut wolny ŁKS wykonuje gracz. Podanie po
+ziemi jest dociągane pod nogę adresata, a adresat i zawodnik bez rywala w pobliżu przyjmują piłkę z dalszego zasięgu. Przy wyrzucie z autu i stałym fragmencie wykonawca jest chroniony (rywal trzyma dystans, nie wolno
+go wślizgiem); świeżo wygrana piłka po wślizgu albo kiwce zostaje przy nodze zwycięzcy.
+
+Sędziowie (`Officials` w `src/team.ts`): główny w koszulce w fioletowo-czarne pionowe paski z naszywką PZPN
+(`tools/players/naszywka_sedziow.png`) i czarnych spodenkach, trzyma się po przekątnej
+od piłki; liniowi na przeciwnych połówkach, wzdłuż linii bocznych na wysokości przedostatniego obrońcy, z chorągiewkami
+w żółto-czerwoną kratkę. Spalony liczony z chwili podania, odgwizdany przy przyjęciu, liniowy podnosi chorągiewkę.
+Faule i kartki: wślizg od tyłu w 90% czerwona, faul taktyczny ostatniego obrońcy (DOGSO) czerwona, lekki wślizg
+w pierwszych minutach kończy się upomnieniem, druga żółta to czerwona; faul w polu karnym — karny. Przerywnik z kartką:
+kamera na sędziego unoszącego kartkę, ukarany się złości, koledzy protestują; czerwona zdejmuje zawodnika z boiska
+(drużyna gra w dziesiątkę, przy wykluczeniu gracza sterowanie przechodzi na partnera). Po golu strzelec biegnie do
+chorągiewki rożnej i się cieszy, dobiegają koledzy, potem powtórka z 9 s (taśma 30 Hz: pozycje, klatki mikserów,
+piłka) w zwolnieniu z kamery telewizyjnej.
 Dźwięki syntetyzowane (`src/sfx.ts`): gwizdek z kulką, uderzenia, kroki (korki na betonie tunelu z pogłosem), słupek,
-siatka, zderzenia, oddech zmęczonego zawodnika. Kamery za zawodnikiem (orbita, wraca za plecy biegnącego) i
+siatka, zderzenia, wślizg po trawie, oddech zmęczonego zawodnika. Kamery za zawodnikiem (orbita, wraca za plecy biegnącego) i
 telewizyjna (z trybuny głównej, jedzie za piłką); pad przez Gamepad API (`src/gamepad.ts`), menu obsługiwane padem
 (`src/menu.ts`). Tempo: biegi 0,9 pełnej prędkości. Klipy Mixamo meczu: chód, sprint, krok odstawny, bieg tyłem, strzał
-w biegu i z miejsca, główka, wślizg, upadki, wstawanie, reakcje na uderzenie, wyrzut z autu, parady, wykop, cieszynka.
+w biegu i z miejsca, główka, wślizg, upadki, wstawanie, reakcje na uderzenie, wyrzut z autu, parady, wykop, cieszynki
+(radość, pięść), złość, protest, wskazanie (sędzia).
 
-Prywatny wariant z modelem z gry (`PLAYER_MODEL=cr tools/players/build.sh`) jest publikowany wyłącznie jako szyfrogram
-`public/assets/pilkarze_sv.enc` (paczka `tools/players/pack.mjs`, szyfrowanie jak otoczenia ze Street View); strona
-z `?sv` po podaniu hasła ładuje go zamiast Man Playera.
+Wariant `?sv` używa tego samego modelu (Man Player); profil `PLAYER_MODEL=cr` zostaje tylko do porównań w `build/`.
+
+Kibice (`src/crowd.ts`; w meczu zawsze, w zwiedzaniu razem z flagami pod [K]): ok. 11,5 tys. postaci jako sprite'y
+w jednym rysowaniu instancji. Atlas (`tools/fans/build.sh`, `tools/fans/build_fans.py`): 20 wariantów z 6 postaci
+Mixamo w zwykłych ubraniach (sweter, dres, koszula, robocza kurtka z czapką), przemalowanych na biało, czerwono
+i czarno (luminancja tekstury × kolor), 6 animacji trybun (stanie, oklaski, pięści w górze, radość, skakanie i szalik
+nad głową — poza ustawiana proceduralnie, szalik między dłońmi) wyrenderowane w Blenderze z przodu i z tyłu; druga
+warstwa to biało-czerwony szalik, który ma część kibiców. Dobór ubrań strefami: Galera w większości na biało, klatka
+gości na czerwono z pojedynczymi czarnymi, reszta stadionu w zwykłych ubraniach.
+Prostokąty obracane do kamery wokół pionu, przód albo tył zależnie od strony patrzenia, klatka animacji w shaderze z
+czasu, fazy kibica i stanu trybuny (gospodarze, goście; reakcja rozchodzi się falą). Miejsca: krzesełka z modelu
+stadionu (instancje w GLB) i stopnie bez krzesełek z wymiarów builderów (sektor górny trybuny głównej, łuk północny z
+klatką gości, beton łuku południowego, dół południowej sekcji Galery); zapełnienie jak na derbach z 1997 roku (Galera
+i klatka gości pełne). Reagują na wybiegnięcie (Galera unosi szaliki), rozpoczęcie, strzały i gole.
+
+Doping (`src/crowdAudio.ts`, WebAudio): szum stadionu, „uuu” po strzale, ryk po golu, goście z klatki syntetycznym
+chórem „Wi-dzew!”, gospodarze z Galery „Eł-Ka-Es!” z klaskaniem (formanty na piłach, renderowane offline). Wariant
+`?sv` gra zamiast chóru nagrania kibiców ŁKS: wejście drużyn przy „W naszym mieście Łodzi”, potem przyśpiewki losowo
+z przenikaniem. Nagrania (cudze) są tylko w szyfrogramie `public/assets/doping_sv.enc`; cięcie po krzywej nowości
+widma (`tools/doping/granice.py`), Opus 48 kHz, paczka i szyfrowanie `tools/doping/build.sh`. Głośność i panorama od
+położenia kamery względem Galery i klatki gości; w tunelu (tylko widok z oczu) tłum przytłumiony i z pogłosem,
+otwiera się przy wyjściu na murawę.
+
+Oprawa (`src/tifo.ts`): sektorówki na Galerze (ŁKS, „Rycerze Wiosny”, „Galera”) i w klatce gości (WIDZEW)
+rozwijane od dołu przy wejściu drużyn, flagowisko biało-czerwono-białych chorągiewek na tyczkach, wieczorem
+stroboskopy; race (rdzeń, poświata, dym z wiatrem) wzdłuż korony Galery i w klatce gości przy wejściu, losowo po golach,
+pojedyncze rzucane między sektorami.
 
 ```bash
 node tools/team_shots.mjs     # zrzuty drużyny w kolejnych fazach i czas GPU (dzień, noc)
 node tools/weather_shots.mjs  # każda pogoda w dzień i w nocy z kilku ujęć i czas GPU
 node tools/match_shots.mjs    # mecz z pierwszej osoby: tunel, marsz, rozpoczęcie, prowadzenie, sprint, strzał, przepchnięcie, wślizg, widok z góry, czas GPU
+node tools/crowd_shots.mjs    # kibice z kilku miejsc i czas GPU
+node tools/derby_shots.mjs [noc]  # oprawa przy wejściu, sędziowie, przerywnik z kartką, cieszynka i powtórka
 node tools/match_trace.mjs 60 # mecz bez obrazu: posiadanie co 0,5 s i zdarzenia (podania, odbiory, parady, gole); SHOT=yaw,pitch,siła — strzał gracza
 ```
 

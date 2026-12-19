@@ -11,6 +11,7 @@ import json
 import math
 import os
 import re
+import shutil
 import sys
 
 import bpy
@@ -303,7 +304,7 @@ def opaque(mat):
 def textures(front_sign, floor):
     """
     stroje z kit_textures.KITS na UV tego modelu: domyślny w modelu (ŁKS, koszulka bez numeru), a dla każdego klubu
-    tekstury do podmiany w grze w OUTP/kits/<klub>/: koszulki z numerami 2–11, bramkarz, spodenki (pole, bramkarz),
+    tekstury do podmiany w grze w OUTP/kits/<klub>/: koszulki z numerami ze składu (src/squads.json), bramkarz, spodenki (pole, bramkarz),
     getry (osobny materiał albo skóra łydek z domalowanymi getrami)
     """
     ms = meshes()
@@ -344,6 +345,7 @@ def textures(front_sign, floor):
 
     for name, kit in KITS.items():
         src, dst = os.path.join(kits_dir, name), os.path.join(OUTP, "kits", name)
+        shutil.rmtree(dst, ignore_errors=True)
         os.makedirs(dst, exist_ok=True)
         if name == "lks":
             # (domyślny strój w modelu)
@@ -351,13 +353,13 @@ def textures(front_sign, floor):
             recolor(ms[P["shorts"]].data.materials[0], kit["shorts"], flat=flat)
             sock_node = image_of(socks_mat) if socks_mat else image_of(leg.data.materials[0])
             set_image(sock_node, socks_image(kit["socks"]), "getry_lks")
-        for n in range(2, 12):
-            save_png(shirt_rgba(os.path.join(src, f"koszulka_{n:02d}.png")), os.path.join(dst, f"koszulka_{n:02d}.png"))
+        for png in sorted(glob.glob(os.path.join(src, "koszulka_[0-9]*.png"))):
+            save_png(shirt_rgba(png), os.path.join(dst, os.path.basename(png)))
         save_png(shirt_rgba(os.path.join(src, "koszulka_bramkarz.png")), os.path.join(dst, "koszulka_bramkarz.png"))
         save_png(recolored(shorts_src, kit["shorts"], flat), os.path.join(dst, "spodenki.png"))
         save_png(recolored(shorts_src, kit["keeper_shorts"], flat), os.path.join(dst, "spodenki_bramkarz.png"))
         save_png(socks_image(kit["socks"]), os.path.join(dst, "getry.png"))
-        print(f"[players] strój {name}: 13 tekstur")
+        print(f"[players] strój {name}")
     recolor(ms[P["boots"]].data.materials[0], (26, 26, 28))
 
 

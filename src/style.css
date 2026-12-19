@@ -405,3 +405,6 @@ html, body {
 .mh-user.on { opacity: 0.95; }
 /* (atrybut hidden przegrywa z display z reguł wyżej) */
 #hud[hidden], #match-hud[hidden] { display: none !important; }
+/* kamera telewizyjna: bez celownika i kursora */
+body[data-cam="tv"] #reticle { display: none !important; }
+body[data-cam="tv"], body[data-cam="tv"] canvas { cursor: none; }

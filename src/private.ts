@@ -50,3 +50,30 @@ export async function loadPrivateAsset(url: string): Promise<ArrayBuffer | null>
   }
   return null;
 }
+
+/** Paczka plików z tools/players/pack.mjs: "LKS1" | u32 długość nagłówka | nagłówek JSON {ścieżka: [od, długość]} | dane. */
+export interface Bundle {
+  has(path: string): boolean;
+  part(path: string): ArrayBuffer;
+  json<T>(path: string): T;
+  /** adres obiektu Blob (np. tekstura) */
+  url(path: string, type: string): string;
+}
+
+export function unpackBundle(buf: ArrayBuffer): Bundle | null {
+  const head = new TextDecoder().decode(new Uint8Array(buf, 0, 4));
+  if (head !== 'LKS1') return null;
+  const len = new DataView(buf).getUint32(4, true);
+  const index = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, len))) as Record<string, [number, number]>;
+  const part = (p: string) => { const [o, n] = index[p]; return buf.slice(8 + len + o, 8 + len + o + n); };
+  const urls = new Map<string, string>();
+  return {
+    has: (p) => p in index,
+    part,
+    json: <T>(p: string) => JSON.parse(new TextDecoder().decode(part(p))) as T,
+    url: (p, type) => {
+      if (!urls.has(p)) urls.set(p, URL.createObjectURL(new Blob([part(p)], { type })));
+      return urls.get(p)!;
+    }
+  };
+}

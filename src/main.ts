@@ -8,6 +8,9 @@ import { PostFX } from './postfx';
 import { WorldCollider } from './collision';
 import { CornerFlags } from './cornerFlags';
 import { Fans } from './fans';
+import { Crowd } from './crowd';
+import { CrowdAudio } from './crowdAudio';
+import { Tifo } from './tifo';
 import { loadPrivateAsset } from './private';
 import { GpuTimer } from './gpuTimer';
 import { AdaptiveScale } from './quality';
@@ -60,6 +63,23 @@ const resize = () => {
 resize();
 const cornerFlags = new CornerFlags(scene);
 const fans = new Fans(scene);
+// Kibice na trybunach (src/crowd.ts): w meczu zawsze, w zwiedzaniu razem z flagami [K]
+const crowd = new Crowd(scene);
+// oprawa (src/tifo.ts): sektorówki, flagowisko, stroboskopy, race — w meczu
+const tifo = new Tifo(scene, camera);
+let stadiumModel: THREE.Object3D | null = null;
+
+async function showCrowd(on: boolean) {
+  if (on && stadiumModel) await crowd.load(stadiumModel);
+  crowd.setVisible(on);
+  crowd.setLight(crowdLight());
+}
+
+/** jasność kibiców: dzień, wieczór pod jupiterami, pogoda */
+function crowdLight() {
+  if (lighting.isNight) return 0.38;
+  return ({ pochmurno: 0.6, upal: 0.72, mgla: 0.58, burza: 0.4 } as Record<string, number>)[lighting.weather] ?? 0.6;
+}
 
 // --- PUNKTY WIDOKOWE (TELEPORTACJA) ---
 interface Viewpoint {
@@ -371,6 +391,7 @@ const keys = {
 // Po Alt+Tab / Esc keyup nie dociera — bez resetu postać idzie dalej sama
 function releaseKeys() {
   for (const k of Object.keys(keys) as (keyof typeof keys)[]) keys[k] = false;
+  match.fp.keyUp('AltLeft');
 }
 window.addEventListener('blur', releaseKeys);
 
@@ -394,9 +415,11 @@ window.addEventListener('keydown', (e) => {
     else if (match.paused) return;
     else if (e.code === 'KeyV') updateCameraLabel(match.cycleCamera());
     else if (e.code === 'KeyZ') updateTvLabel(match.stepTvHeight(1, true));
+    else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') match.stepPress(e.code === 'ArrowRight' ? 1 : -1);
     else if (e.code === 'Tab') { e.preventDefault(); match.switchNearest(); }
     else if (e.code === 'Enter') match.skip();
     else if (['KeyE', 'KeyQ', 'Space', 'KeyF', 'KeyR', 'KeyC', 'KeyX', 'KeyT', 'KeyG'].includes(e.code)) match.fp.key(e.code);
+    else if (e.code === 'AltLeft') { e.preventDefault(); match.fp.key(e.code); }
     else if (e.code === 'KeyM') ambience.setMuted(!ambience.muted);
     return;
   }
@@ -469,6 +492,8 @@ function cycleWeather() {
 }
 
 function applyLightingToPost() {
+  crowd.setLight(crowdLight());
+  tifo.setNight(lighting.isNight);
   postfx.setBeams(lighting.beams);
   postfx.haze = lighting.haze;
   postfx.bloom = lighting.bloom;
@@ -476,6 +501,7 @@ function applyLightingToPost() {
 
 function toggleFans() {
   fans.setVisible(!fans.visible);
+  void showCrowd(fans.visible);
   document.getElementById('btn-fans')?.classList.toggle('active', fans.visible);
   const label = document.getElementById('fans-label');
   if (label) label.textContent = fans.visible ? 'Kibice: tak' : 'Kibice: nie';
@@ -558,6 +584,7 @@ async function startMatch(fixture: Fixture) {
   if (lighting.isNight !== night) toggleLighting();
   setWeather((document.getElementById('opt-weather') as HTMLSelectElement).value as Weather);
   match.fp.setMode((document.getElementById('opt-camera') as HTMLSelectElement).value as CameraMode);
+  await showCrowd(true);
   updateTvLabel(match.fp.setTvHeight(Number((document.getElementById('opt-tv') as HTMLSelectElement).value)));
   // widok z oczu nr 10 ŁKS od ustawienia w tunelu (src/fp.ts); kursor przechwycony w geście kliknięcia
   controls.enabled = false;
@@ -566,6 +593,7 @@ async function startMatch(fixture: Fixture) {
 }
 
 function endMatch() {
+  void showCrowd(fans.visible);
   // spacer dalej z miejsca, w którym stał zawodnik
   const at = camera.position.clone();
   match.stop();
@@ -621,6 +649,8 @@ if (import.meta.env.DEV) {
   (window as any).__ambience = () => ambience;
   (window as any).__team = () => team;
   (window as any).__match = () => match;
+  (window as any).__crowd = () => crowd;
+  (window as any).__tifo = () => tifo;
   (window as any).__startMatch = startMatch;
   (window as any).__setCam = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {
     camera.position.set(x, y, z);
@@ -701,7 +731,7 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // Drużyna ŁKS 1997/98 (src/team.ts): model i klipy doczytywane przy pierwszym [P]
 const team = new Team(scene, lighting, loader);
 // Mecze („Graj!”, src/match.ts): na razie derby z Widzewem
-const match = new Match(scene, lighting, loader, camera, new Sfx(ambience), keys, pad);
+const match = new Match(scene, lighting, loader, camera, new Sfx(ambience), keys, pad, crowd, new CrowdAudio(ambience), tifo);
 const fillBar = document.getElementById('progress-fill');
 const statusText = document.getElementById('loading-status');
 const loadingOverlay = document.getElementById('loading');
@@ -746,6 +776,7 @@ loader.load(
     });
     lighting.trackModel(model);
     pitch = new Pitch(model, renderer);
+    stadiumModel = model;
     pitch.setWetness(lighting.wetness);
     scene.add(model);
     lighting.refreshShadows();
@@ -855,6 +886,8 @@ function animate() {
     if (pad.pressed(BTN.VIEW)) updateCameraLabel(match.cycleCamera());
     if (pad.pressed(BTN.UP)) updateTvLabel(match.stepTvHeight(1));
     if (pad.pressed(BTN.DOWN)) updateTvLabel(match.stepTvHeight(-1));
+    if (pad.pressed(BTN.LEFT)) match.stepPress(-1);
+    if (pad.pressed(BTN.RIGHT)) match.stepPress(1);
     if (pad.pressed(BTN.LB)) match.switchNearest();
   }
   if (appMode === 'match' && pad.pressed(BTN.A)) match.skip();          // (A we wstępie: pominięcie)
@@ -892,6 +925,8 @@ function animate() {
   pitch?.update(camera.position, quality.step < 2);   // (źdźbła wyłączone, gdy rozdzielczość zeszła o dwa kroki)
   cornerFlags.update(clock.getElapsedTime());
   fans.update(clock.getElapsedTime());
+  crowd.update(delta);
+  tifo.update(delta);
   team.update(delta);
   match.update(delta);
   gpuTimer.begin();

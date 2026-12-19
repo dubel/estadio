@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Lighting } from './lighting';
-import { loadPrivateAsset } from './private';
 import { Ball, BALL_R, makeBall } from './ball';
+import SQUADS from './squads.json';
 
 /**
  * Drużyna ŁKS w strojach z sezonu 1997/98 (tools/players/: model z klipami Mixamo, koszulki z numerami).
@@ -15,41 +15,14 @@ import { Ball, BALL_R, makeBall } from './ball';
 
 interface Meta { shirt: string; shorts: string; socks: string; hair: string; speeds: Record<string, number> }
 
-/** Pliki drużyny: publiczne z assets/ albo z odszyfrowanej paczki (tools/players/pack.mjs: "LKS1" | nagłówek | dane). */
+/** Pliki drużyny (Man Player, także w wariancie ?sv) */
 interface Files { glb(): Promise<ArrayBuffer>; json(): Promise<Meta>; url(path: string): string }
 
-const publicFiles: Files = {
+const teamFiles: Files = {
   glb: () => fetch('assets/pilkarze.glb').then((r) => r.arrayBuffer()),
   json: () => fetch('assets/pilkarze.json').then((r) => r.json()),
   url: (p) => `assets/${p}`
 };
-
-function unpack(buf: ArrayBuffer): Files | null {
-  const head = new TextDecoder().decode(new Uint8Array(buf, 0, 4));
-  if (head !== 'LKS1') return null;
-  const len = new DataView(buf).getUint32(4, true);
-  const index = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, len))) as Record<string, [number, number]>;
-  const part = (p: string) => { const [o, n] = index[p]; return buf.slice(8 + len + o, 8 + len + o + n); };
-  const urls = new Map<string, string>();
-  return {
-    glb: async () => part('pilkarze.glb'),
-    json: async () => JSON.parse(new TextDecoder().decode(part('pilkarze.json'))),
-    url: (p) => {
-      if (!urls.has(p)) urls.set(p, URL.createObjectURL(new Blob([part(p)], { type: 'image/webp' })));
-      return urls.get(p)!;
-    }
-  };
-}
-
-/** ?sv: prywatny wariant drużyny (model z gry, tylko zaszyfrowany, hasło jak dla otoczenia); bez hasła publiczny */
-async function teamFiles(): Promise<Files> {
-  if (new URLSearchParams(location.search).has('sv')) {
-    const plain = await loadPrivateAsset('assets/pilkarze_sv.enc');
-    const files = plain && unpack(plain);
-    if (files) return files;
-  }
-  return publicFiles;
-}
 
 // Układ sceny: x na wschód, −z na północ, środek boiska w (0, 0, 0). Tunel harmonijkowy na linii środkowej
 // (tools/build_grandstand.py: TUNNEL_Y, drzwi w kanale na x ≈ −51).
@@ -187,9 +160,10 @@ export class Player {
     a.timeScale = o.timeScale ?? 1;
     if (o.offset) a.time = o.offset;
     a.enabled = true;
+    a.setEffectiveWeight(1);   // waga mogła zostać ułamkowa po restore() z powtórki; reset() jej nie przywraca
     a.play();
-    if (this.current && this.current !== a) this.current.crossFadeTo(a, fade, false);
-    else a.fadeIn(fade);
+    if (this.current && this.current !== a && this.current.isRunning()) this.current.crossFadeTo(a, fade, false);
+    else if (fade > 0) a.fadeIn(fade);
     this.current = a;
     this.currentName = name;
     this.onceLeft = o.loop === false ? a.getClip().duration / a.timeScale - fade : -1;
@@ -219,6 +193,47 @@ export class Player {
     }
     this.want.set(v.x * this.pace, 0, v.z * this.pace);
     this.faceYaw = faceYaw;
+  }
+
+  /** stan animacji (powtórka): aktywne klipy [nazwa, czas, waga] */
+  snapshot(): [string, number, number][] {
+    const out: [string, number, number][] = [];
+    for (const [name, a] of this.actions) {
+      const w = a.getEffectiveWeight();
+      if (a.isRunning() && w > 0.02) out.push([name, a.time, w]);
+    }
+    return out;
+  }
+
+  /** odtworzenie stanu animacji z powtórki */
+  restore(snap: [string, number, number][]) {
+    this.mixer.stopAllAction();
+    for (const [name, t, w] of snap) {
+      const a = this.actions.get(name);
+      if (!a) continue;
+      a.reset();
+      a.enabled = true;
+      a.setEffectiveWeight(w);
+      a.time = t;
+      a.play();
+    }
+    this.mixer.update(0);
+    if (this.headHidden) this.collapseHead();
+  }
+
+  /** po powtórce: restore() zostawił w mikserze akcje z taśmy z zamrożonymi wagami (suma < 1 to częściowa
+   *  poza spoczynkowa: T-pose i biodra w murawie), a `current` wskazuje akcję zatrzymaną. Czysty start od pozy
+   *  spoczynkowej; lokomocja w następnej klatce dobierze klip do ruchu. */
+  resume() {
+    this.mixer.stopAllAction();
+    this.act = null;
+    this.current = null;
+    this.currentName = '';
+    this.onceLeft = -1;
+    this.locoPending = '';
+    this.play(this.idleClip, { fade: 0 });
+    this.mixer.update(0);
+    if (this.headHidden) this.collapseHead();
   }
 
   /** czynność jednorazowa; true, gdy się zaczęła */
@@ -255,6 +270,10 @@ export class Player {
   private headRestSet = false;
 
   update(dt: number) {
+    // czynność (wślizg, strzał…) postępuje tylko w updateSteer; po przejściu na ścieżkę (moveTo, steering = false)
+    // zostałaby zamrożona, a zawodnik „zajęty” na zawsze, bo sterowanie gracza i AI pomija zajętych (tak stawał
+    // kolega podbiegający do sędziego przy kartce)
+    if (!this.steering && this.act) this.act = null;
     if (this.steering) this.updateSteer(dt);
     else if (this.path.length) {
       const target = this.path[0];
@@ -392,6 +411,36 @@ export class Player {
   foot(out = new THREE.Vector3()) {
     return out.copy(this.pos).addScaledVector(this.forward, 0.38).setY(BALL_R);
   }
+}
+
+const _rq = new THREE.Quaternion();
+const _rqp = new THREE.Quaternion();
+const _rr = new THREE.Quaternion();
+
+/** obrót kości o `r` w przestrzeni świata (po mikserze) */
+export function rotateWorld(bone: THREE.Object3D, r: THREE.Quaternion) {
+  const parent = bone.parent;
+  if (!parent) return;
+  bone.getWorldQuaternion(_rq);
+  _rq.premultiply(r);
+  parent.getWorldQuaternion(_rqp);
+  bone.quaternion.copy(_rqp.invert().multiply(_rq));
+}
+
+/** ręka (`side` 1 prawa, −1 lewa) wyprostowana w kierunku `dir` (świat), z wagą `w` 0..1 */
+export function aimArm(p: Player, side: 1 | -1, dir: THREE.Vector3, w: number) {
+  if (w < 0.01) return;
+  p.root.updateMatrixWorld(true);
+  const arm = side > 0 ? p.bones.armR : p.bones.armL;
+  const fore = side > 0 ? p.bones.foreR : p.bones.foreL;
+  const hand = side > 0 ? p.bones.handR : p.bones.handL;
+  const id = new THREE.Quaternion();
+  const cur = fore.getWorldPosition(new THREE.Vector3()).sub(arm.getWorldPosition(new THREE.Vector3())).normalize();
+  rotateWorld(arm, _rr.setFromUnitVectors(cur, dir).slerp(id, 1 - w));
+  arm.updateMatrixWorld(true);
+  const fd = hand.getWorldPosition(new THREE.Vector3()).sub(fore.getWorldPosition(new THREE.Vector3())).normalize();
+  rotateWorld(fore, _rr.setFromUnitVectors(fd, dir).slerp(id, 1 - w));
+  fore.updateMatrixWorld(true);
 }
 
 /** Kontakt w klipie: chwila (s) i miejsce kości względem korzenia zawodnika (x w prawo... jak model: +z przód). */
@@ -667,7 +716,7 @@ let assets: Promise<Assets> | null = null;
 
 function loadAssets(loader: GLTFLoader): Promise<Assets> {
   assets ??= (async () => {
-    const files = await teamFiles();
+    const files = teamFiles;
     const [gltf, meta] = await Promise.all([files.glb().then((b) => loader.parseAsync(b, '')), files.json()]);
     gltf.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
@@ -682,6 +731,36 @@ function loadAssets(loader: GLTFLoader): Promise<Assets> {
     return { gltf, meta, files, timing: measure(gltf.scene, gltf.animations) };
   })();
   return assets;
+}
+
+/** zawodnik (albo sędzia) w stroju `kit`: koszulka `shirt`, spodenki `shorts` (nazwy tekstur w textures/pilkarze/<kit>/) */
+function dressed(assets: Assets, kit: string, shirt: string, shorts: string, hair: THREE.Color, cache: Map<string, THREE.Texture>) {
+  const { gltf, meta, files } = assets;
+  const map = (name: string) => {
+    const key = `${kit}/${name}`;
+    if (!cache.has(key)) {
+      const t = new THREE.TextureLoader().load(files.url(`textures/pilkarze/${key}.webp`));
+      t.flipY = false;
+      t.colorSpace = THREE.SRGBColorSpace;
+      cache.set(key, t);
+    }
+    return cache.get(key)!;
+  };
+  const model = cloneSkinned(gltf.scene);
+  model.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.frustumCulled = false;            // granice skórowanej siatki są z pozy wiązania, nie z animacji
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    const m = (mesh.material as THREE.MeshStandardMaterial).clone();
+    if (m.name === meta.shirt) m.map = map(shirt);
+    else if (m.name === meta.shorts) m.map = map(shorts);
+    else if (m.name === meta.socks) m.map = map('getry');
+    else if (m.name === meta.hair) m.color.copy(hair);
+    mesh.material = m;
+  });
+  return new Player(model, gltf.animations, meta.speeds);
 }
 
 /**
@@ -709,7 +788,16 @@ export class Team {
     scene.add(this.group);
   }
 
+  /** skład (src/squads.json): [nazwisko, numer na koszulce] w kolejności ustawienia */
+  private get squad(): [string, number][] | null { return (SQUADS as Record<string, unknown>)[this.kit] as [string, number][] ?? null; }
+  /** numer na koszulce (z transmisji); bez składu miejsce w ustawieniu */
+  shirtNo(p: Player) { const i = this._players.indexOf(p); return this.squad?.[i]?.[1] ?? i + 1; }
+  /** „10 SAGANOWSKI” */
+  tag(p: Player) { const i = this._players.indexOf(p); const s = this.squad?.[i]; return s ? `${s[1]} ${s[0].toUpperCase()}` : `${i + 1}`; }
+
   get players(): readonly Player[] { return this._players; }
+  /** wykluczeni (czerwona kartka): poza grą do końca meczu */
+  readonly out = new Set<Player>();
   get timing() { return this._timing!; }
   /** kierunek ataku wzdłuż z (ŁKS z południowej połowy atakuje na północ, w −z) */
   get attack() { return -this.side; }
@@ -733,19 +821,9 @@ export class Team {
 
   private load() {
     this.loading ??= (async () => {
-      const { gltf, meta, files, timing } = await loadAssets(this.loader);
-      this._timing = timing;
-      const tex = new THREE.TextureLoader();
+      const assets = await loadAssets(this.loader);
+      this._timing = assets.timing;
       const cache = new Map<string, THREE.Texture>();
-      const map = (name: string) => {
-        if (!cache.has(name)) {
-          const t = tex.load(files.url(`textures/pilkarze/${this.kit}/${name}.webp`));
-          t.flipY = false;
-          t.colorSpace = THREE.SRGBColorSpace;
-          cache.set(name, t);
-        }
-        return cache.get(name)!;
-      };
       for (let i = 0; i < 6; i++) {
         const b = makeBall();
         b.mesh.visible = false;
@@ -753,22 +831,9 @@ export class Team {
         this.group.add(b.mesh);
       }
       for (let i = 0; i < 11; i++) {
-        const model = cloneSkinned(gltf.scene);
         const hair = new THREE.Color(HAIR_TINTS[(i * 3 + (this.side > 0 ? 0 : 2)) % HAIR_TINTS.length]);
-        model.traverse((o) => {
-          const mesh = o as THREE.Mesh;
-          if (!mesh.isMesh) return;
-          mesh.frustumCulled = false;            // granice skórowanej siatki są z pozy wiązania, nie z animacji
-          mesh.castShadow = false;
-          mesh.receiveShadow = true;
-          const m = (mesh.material as THREE.MeshStandardMaterial).clone();
-          if (m.name === meta.shirt) m.map = map(i === 0 ? 'koszulka_bramkarz' : `koszulka_${String(i + 1).padStart(2, '0')}`);
-          else if (m.name === meta.shorts) m.map = map(i === 0 ? 'spodenki_bramkarz' : 'spodenki');
-          else if (m.name === meta.socks) m.map = map('getry');
-          else if (m.name === meta.hair) m.color.copy(hair);
-          mesh.material = m;
-        });
-        const p = new Player(model, gltf.animations, meta.speeds);
+        const p = dressed(assets, this.kit, i === 0 ? 'koszulka_bramkarz' : `koszulka_${String(this.squad?.[i]?.[1] ?? i + 1).padStart(2, '0')}`,
+          i === 0 ? 'spodenki_bramkarz' : 'spodenki', hair, cache);
         p.root.visible = false;
         this._players.push(p);
         this.group.add(p.root);
@@ -794,6 +859,7 @@ export class Team {
     this.schedule = [];
     this.balls.forEach((b) => (b.mesh.visible = false));
     this.group.visible = true;
+    this.out.clear();
     this._players.forEach((p, i) => {
       p.root.visible = true;
       p.stop();
@@ -827,8 +893,9 @@ export class Team {
   /** truchtem na pozycje rozpoczęcia (`kickoff`: ta drużyna rozpoczyna) */
   toKickoff(kickoff: boolean, speed = 3): Promise<void> {
     return new Promise((done) => {
-      let arrived = 0;
+      let arrived = this.out.size;
       this._players.forEach((p, i) => {
+        if (this.out.has(p)) return;
         p.steering = false;
         p.cancel();
         p.dribbling = false;
@@ -846,6 +913,7 @@ export class Team {
   placeKickoff(kickoff: boolean) {
     this.schedule = [];
     this._players.forEach((p, i) => {
+      if (this.out.has(p)) return;
       p.stop();
       p.steering = false;
       p.cancel();
@@ -983,6 +1051,212 @@ export class Team {
     for (const p of this._players) if (p.root.visible) cast(p.pos, 1.8, 0.7);
     for (const b of [...this.balls, ...this.tracked]) {
       if (b.mesh.visible) cast(new THREE.Vector3(b.position.x, 0, b.position.z), 0.22 + b.position.y, 0.24);
+    }
+    sh.end();
+  }
+}
+
+/** chorągiewka liniowego: tyczka i flaga w żółto-czerwoną kratkę */
+function linesmanFlag() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d')!;
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+    g.fillStyle = (x + y) % 2 ? '#e01f1f' : '#f2d21a';
+    g.fillRect(x * 8, y * 8, 8, 8);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  const flag = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 6), new THREE.MeshLambertMaterial({ color: 0x222222 }));
+  pole.position.y = 0.2;
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.3), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
+  cloth.position.set(0.18, 0.3, 0);
+  flag.add(pole, cloth);
+  return flag;
+}
+
+type Card = 'yellow' | 'red';
+
+/**
+ * Sędziowie: główny i dwóch liniowych w strojach Kolegium Sędziów (fioletowo-czarne pasy, naszywka PZPN).
+ * Wychodzą z tunelu przed drużynami. W grze sędzia trzyma się za akcją, z boku piłki; liniowi biegają po przeciwnych
+ * połowach przy liniach bocznych (wschodni: południowa połowa, zachodni: północna), na wysokości przedostatniego
+ * obrońcy albo piłki, jeśli jest bliżej bramki; chorągiewką sygnalizują spalony i aut. Sędzia pokazuje kartki.
+ */
+export class Officials {
+  readonly group = new THREE.Group();
+  ref!: Player;
+  ars: Player[] = [];
+  private shadows = new GroundShadows(30);
+  private loading: Promise<void> | null = null;
+  private raise = [0, 0];               // liniowi: chorągiewka w górze (s)
+  private cardLeft = 0;
+  private card!: THREE.Mesh;
+  private readonly away = new THREE.Vector3();
+
+  constructor(scene: THREE.Scene, private readonly lighting: Lighting, private readonly loader: GLTFLoader) {
+    this.group.visible = false;
+    this.group.add(this.shadows.mesh);
+    scene.add(this.group);
+  }
+
+  get all() { return [this.ref, ...this.ars]; }
+
+  load() {
+    this.loading ??= (async () => {
+      const assets = await loadAssets(this.loader);
+      const cache = new Map<string, THREE.Texture>();
+      const hair = [0x2a2420, 0x4a3c30, 0x8a7a6a];
+      const ps = [0, 1, 2].map((i) => dressed(assets, 'sedzia', 'koszulka_02', 'spodenki', new THREE.Color(hair[i]), cache));
+      [this.ref, ...this.ars] = ps;
+      ps.forEach((p, i) => {
+        p.root.visible = false;
+        p.pace = i === 0 ? 0.95 : 0.9;
+        this.group.add(p.root);
+      });
+      // chorągiewki w prawej dłoni liniowych
+      this.ars.forEach((p, k) => {
+        const f = linesmanFlag();
+        f.rotation.set(0, 0, Math.PI / 2);
+        p.bones.handR.add(f);
+        f.scale.setScalar(1 / Math.max(1e-3, p.bones.handR.getWorldScale(new THREE.Vector3()).x));
+        p.post = () => aimArm(p, 1, new THREE.Vector3(0, 1, 0).add(p.forward.multiplyScalar(0.25)).normalize(), Math.min(1, this.raise[k] * 3));
+      });
+      // kartka w prawej dłoni sędziego
+      // kartka trochę większa od prawdziwej (8×12 cm), żeby było ją widać z kamery telewizyjnej; nad dłonią
+      this.card = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.19).translate(0, 0.09, 0), new THREE.MeshBasicMaterial({ color: 0xffd21a, side: THREE.DoubleSide }));
+      this.card.visible = false;
+      this.ref.bones.handR.add(this.card);
+      const inv = 1 / Math.max(1e-3, this.ref.bones.handR.getWorldScale(new THREE.Vector3()).x);
+      this.card.scale.setScalar(inv);
+      this.card.position.set(0, 0.08 * inv, 0);
+      this.ref.post = () => aimArm(this.ref, 1, new THREE.Vector3(0, 1, 0), Math.min(1, this.cardLeft * 3));
+    })();
+    return this.loading;
+  }
+
+  /** w tunelu przed kolumnami drużyn */
+  async lineUpInTunnel() {
+    await this.load();
+    this.group.visible = true;
+    [this.ref, ...this.ars].forEach((p, i) => {
+      p.root.visible = true;
+      p.steering = false;
+      p.cancel();
+      p.pos.set(TUNNEL_MOUTH.x + 0.6 + (i === 0 ? 0.4 : 0), 0, i === 0 ? 0 : i === 1 ? 0.8 : -0.8);
+      p.yaw = Math.PI / 2;
+      p.face(Math.PI / 2);
+      p.play('BreathingIdle', { offset: Math.random() * 3, fade: 0 });
+    });
+  }
+
+  /** wyjście przed drużynami do linii środkowej, potem na pozycje */
+  walkOut() {
+    [this.ref, ...this.ars].forEach((p, i) => {
+      const slot = new THREE.Vector3(LINEUP_X, 0, i === 0 ? 0 : i === 1 ? 0.8 : -0.8);
+      p.moveTo([new THREE.Vector3(TUNNEL_MOUTH.x + 2, 0, slot.z)], 1.5, 'Walk', () =>
+        p.moveTo([new THREE.Vector3(LINEUP_X - 3, 0, slot.z), slot], 3.2, 'JogForward', () => {
+          p.play('BreathingIdle', { offset: Math.random() * 3 });
+          p.face(WEST);
+        }));
+    });
+  }
+
+  /** pozycje przy rozpoczęciu */
+  place(instant: boolean) {
+    const spots = [new THREE.Vector3(-6, 0, 8), new THREE.Vector3(35.3, 0, 0.5), new THREE.Vector3(-35.3, 0, -0.5)];
+    [this.ref, ...this.ars].forEach((p, i) => {
+      p.root.visible = true;
+      p.cancel();
+      if (instant) { p.stop(); p.steering = false; p.pos.copy(spots[i]); p.vel.set(0, 0, 0); p.play('BreathingIdle', { fade: 0 }); }
+      else p.moveTo([spots[i]], 3.2, 'JogForward', () => p.play('BreathingIdle'));
+      p.face(i === 0 ? NORTH : i === 1 ? -Math.PI / 2 : Math.PI / 2);
+    });
+  }
+
+  hide() {
+    this.group.visible = false;
+    this.raise = [0, 0];
+    this.cardLeft = 0;
+  }
+
+  /** chorągiewka w górę (spalony, aut): liniowy z tej połowy (`z` > 0: wschodni) */
+  flag(z: number, secs = 2.5) { this.raise[z > 0 ? 0 : 1] = secs; }
+
+  /** sędzia pokazuje kartkę */
+  showCard(card: Card, secs = 3) {
+    if (!this.card) return;
+    (this.card.material as THREE.MeshBasicMaterial).color.set(card === 'yellow' ? 0xffd21a : 0xd8141c);
+    this.card.visible = true;
+    this.cardLeft = secs;
+  }
+
+  /**
+   * gra: sędzia za akcją z boku piłki; liniowi na wysokości przedostatniego obrońcy drużyny broniącej ich połowy
+   * (albo piłki, gdy jest bliżej bramki)
+   */
+  update(dt: number, ball: THREE.Vector3, teams: Team[], playing: boolean) {
+    if (!this.group.visible || !this.ref) return;
+    this.raise = this.raise.map((r) => Math.max(0, r - dt));
+    this.cardLeft = Math.max(0, this.cardLeft - dt);
+    if (this.card) this.card.visible = this.cardLeft > 0;
+    if (playing) {
+      // sędzia: 10–14 m od piłki, po przekątnej (z boku i za akcją)
+      const side = ball.x > 0 ? -1 : 1;
+      const target = new THREE.Vector3(ball.x + side * 9, 0, ball.z - Math.sign(ball.z || 1) * 7);
+      target.x = THREE.MathUtils.clamp(target.x, -30, 30);
+      this.steerTo(this.ref, target, 6.2, yawTo(this.ref.pos, ball));
+      // liniowi
+      [1, -1].forEach((half, k) => {
+        const p = this.ars[k];
+        const def = teams.find((t) => t.side === half);
+        let line = 0;
+        if (def) {
+          const zs = def.players.map((q) => q.pos.z * half).sort((a, b) => b - a);
+          line = Math.max(0, zs[1] ?? 0);                      // przedostatni obrońca (pierwszy to zwykle bramkarz)
+        }
+        if (ball.z * half > line) line = ball.z * half;
+        const x = half > 0 ? 35.3 : -35.3;
+        this.steerTo(p, new THREE.Vector3(x, 0, THREE.MathUtils.clamp(line, 0, 52) * half), 6.5, half > 0 ? -Math.PI / 2 : Math.PI / 2);
+      });
+    } else {
+      // przerwa w grze (gol, kartka, powtórka): steer() trzyma ostatnią prędkość, więc bez tego sędziowie biegliby
+      // dalej, za linię końcową; hamują i patrzą na zdarzenie (place() prowadzi ich potem na pozycje)
+      for (const p of [this.ref, ...this.ars]) if (p.steering) p.steer(new THREE.Vector3(), yawTo(p.pos, ball));
+    }
+    for (const p of [this.ref, ...this.ars]) if (p.root.visible) p.update(dt);
+    this.updateShadows();
+  }
+
+  private steerTo(p: Player, target: THREE.Vector3, speed: number, face: number) {
+    const d = new THREE.Vector3().subVectors(target, p.pos).setY(0);
+    const dist = d.length();
+    p.accel = 9;
+    p.steer(dist > 0.4 ? d.multiplyScalar(Math.min(speed, dist * 1.8) / dist) : d.set(0, 0, 0), face);
+  }
+
+  private updateShadows() {
+    const sh = this.shadows;
+    const sources = this.lighting.groundShadowSources();
+    sh.begin();
+    for (const p of [this.ref, ...this.ars]) {
+      if (!p.root.visible) continue;
+      sh.add(p.pos, this.away.set(0, 0, 1), 0, 0.98, 0.45);
+      for (const s of sources) {
+        if (s.position) {
+          this.away.set(p.pos.x - s.position.x, 0, p.pos.z - s.position.z);
+          const dist = this.away.length();
+          this.away.divideScalar(Math.max(dist, 1e-3));
+          sh.add(p.pos, this.away, Math.min(1.8 * dist / Math.max(1, s.position.y), 4), 0.7, s.strength);
+        } else if (s.direction) {
+          this.away.set(-s.direction.x, 0, -s.direction.z);
+          const cot = this.away.length() / Math.max(0.1, s.direction.y);
+          this.away.normalize();
+          sh.add(p.pos, this.away, Math.min(1.8 * cot, 3), 0.7, s.strength);
+        }
+      }
     }
     sh.end();
   }

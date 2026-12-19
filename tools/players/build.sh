@@ -3,8 +3,8 @@
 # przerobiony w Blenderze z klipami Mixamo (build/mixamo/*.fbx, poza gitem), kompresja, opis dla gry (pilkarze.json)
 # i koszulki z numerami.
 #   tools/players/build.sh                   Man Player (CC BY 4.0) → public/assets/pilkarze.glb, .json, textures/pilkarze/
-#   PLAYER_MODEL=cr tools/players/build.sh   model z gry, tylko zaszyfrowany (hasło jak ?sv, zdjecia/demo/HASLO.txt)
-#                                            → public/assets/pilkarze_sv.enc
+#   PLAYER_MODEL=cr tools/players/build.sh   model z gry, tylko do porównań w build/players/cr/dist (nie publikowany;
+#                                            gra w obu wariantach używa Man Playera)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export PLAYER_MODEL=${PLAYER_MODEL:-man}
@@ -32,9 +32,4 @@ for p in sorted(glob.glob(f"{b}/kits/*/*.png")):
     n += 1
 print("[players] tekstury →", out, n)
 PY
-if [ "$PLAYER_MODEL" != man ]; then
-  # (model z gry: publikowany wyłącznie szyfrogram; paczka i odszyfrowane pliki zostają w build/)
-  node tools/players/pack.mjs $DEST $B/pilkarze_sv.bin
-  SV_PASSWORD="$(cat zdjecia/demo/HASLO.txt)" node tools/encrypt_asset.mjs $B/pilkarze_sv.bin public/assets/pilkarze_sv.enc
-fi
 ls -la $DEST/pilkarze.glb

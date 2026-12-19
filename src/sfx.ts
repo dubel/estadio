@@ -225,7 +225,30 @@ export class Sfx {
     const t = ctx.currentTime;
     this.tone(ctx, dest, t, 95, 42, 0.18, 1);
     this.burst(ctx, dest, t, 0.09, 'lowpass', 520, 0.8, 0.8);
-    this.burst(ctx, dest, t, 0.05, 'bandpass', 1800, 1.5, 0.18);      // koszulka
+    this.burst(ctx, dest, t, 0.03, 'bandpass', 900, 1.2, 0.08);       // koszulka
+  }
+
+  /** wślizg: szurnięcie po murawie (niski szum, opadający) */
+  slide(at: THREE.Vector3 | null) {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const dest = this.out(ctx, at, 0.32);
+    if (!dest) return;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.Q.value = 0.5;
+    f.frequency.setValueAtTime(900, t);
+    f.frequency.exponentialRampToValueAtTime(260, t + 0.55);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.9, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+    src.connect(f).connect(g).connect(dest);
+    src.start(t, Math.random() * 0.3, 0.65);
+    this.tone(ctx, dest, t, 70, 45, 0.25, 0.5);
   }
 
   /** zamach ręką w powietrzu */
