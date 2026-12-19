@@ -18,15 +18,19 @@ mkdir -p $DEST/textures/pilkarze
 npx gltf-transform optimize $B/pilkarz.raw.glb $DEST/pilkarze.glb --compress meshopt \
   --texture-compress webp --texture-size 1024 --simplify false --join false --palette false --instance false
 cp $B/pilkarze.json $DEST/pilkarze.json
-rm -f $DEST/textures/pilkarze/*.webp
+rm -rf $DEST/textures/pilkarze/*
 B=$B DEST=$DEST python3 - <<'PY'
+# stroje klubów (koszulki z numerami, bramkarz, spodenki, getry) na UV modelu → webp
 from PIL import Image
 import glob, os
 b, out = os.environ["B"], os.path.join(os.environ["DEST"], "textures/pilkarze")
-srcs = sorted(glob.glob(f"{b}/numery/*.png")) + [f"{b}/koszulka_bramkarz_uv.png", f"{b}/spodenki_bramkarz_uv.png"]
-for p in srcs:
-    Image.open(p).convert("RGB").save(os.path.join(out, os.path.basename(p).replace("_uv", "").replace(".png", ".webp")), quality=88)
-print("[players] tekstury →", out, len(srcs))
+n = 0
+for p in sorted(glob.glob(f"{b}/kits/*/*.png")):
+    kit = os.path.basename(os.path.dirname(p))
+    os.makedirs(os.path.join(out, kit), exist_ok=True)
+    Image.open(p).convert("RGB").save(os.path.join(out, kit, os.path.basename(p).replace(".png", ".webp")), quality=88)
+    n += 1
+print("[players] tekstury →", out, n)
 PY
 if [ "$PLAYER_MODEL" != man ]; then
   # (model z gry: publikowany wyłącznie szyfrogram; paczka i odszyfrowane pliki zostają w build/)

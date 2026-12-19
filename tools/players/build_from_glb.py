@@ -21,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "../.."))
 OUT = os.path.join(ROOT, "build/players")
 sys.path.append(HERE)
-from kit_textures import KIT_HALF, KIT_Z0, KIT_Z1, NECK  # noqa: E402
+from kit_textures import KIT_HALF, KIT_Z0, KIT_Z1, KITS, NECK  # noqa: E402
 
 KIT_HW = 0.17                       # pół klatki, dla którego narysowano wzór
 IN_PLACE = {"MediumRun", "JogForward", "Dribble"}
@@ -171,14 +171,17 @@ def shade(arr):
     return np.clip(lum / max(1e-4, float(np.median(lum))), 0.6, 1.25)[..., None]
 
 
-def recolor(mat, rgb, flat=False):
-    """kolor materiału podmieniony; cieniowanie (fałdy, szwy) z luminancji oryginału, chyba że `flat`"""
-    node = image_of(mat)
-    src = pixels(node.image)
+def recolored(src, rgb, flat=False):
+    """obraz `src` w kolorze `rgb`; cieniowanie (fałdy, szwy) z luminancji oryginału, chyba że `flat`"""
     out = src.copy()
     out[..., :3] = srgb2lin(rgb) * (1.0 if flat else shade(src[..., :3]))
     out[..., 3] = 1
-    set_image(node, out, mat.name + "_kolor")
+    return out
+
+
+def recolor(mat, rgb, flat=False):
+    node = image_of(mat)
+    set_image(node, recolored(pixels(node.image), rgb, flat), mat.name + "_kolor")
 
 
 def rest_positions(o):
@@ -278,10 +281,10 @@ def shirt_texture(o, front_sign, kit, verbose=False):
     return fn
 
 
-def shirt_image(shirt, front_sign, png, size=1024):
-    """wzór z pliku png (kit_textures.py) na UV koszulki, z fałdami oryginału"""
-    kit = pixels(bpy.data.images.load(os.path.join(OUT, png)))[::-1, :, :3]   # (Blender trzyma obraz od dołu)
-    img, mask = rasterize(shirt, size, shirt_texture(shirt, front_sign, kit, png == "koszulka.png"))
+def shirt_image(shirt, front_sign, png, size=1024, verbose=False):
+    """wzór z pliku png (kit_textures.py) na UV koszulki"""
+    kit = pixels(bpy.data.images.load(png))[::-1, :, :3]   # (Blender trzyma obraz od dołu)
+    img, mask = rasterize(shirt, size, shirt_texture(shirt, front_sign, kit, verbose))
     return dilate(img, mask)
 
 
@@ -294,6 +297,11 @@ def opaque(mat):
 
 
 def textures(front_sign, floor):
+    """
+    stroje z kit_textures.KITS na UV tego modelu: domyślny w modelu (ŁKS, koszulka bez numeru), a dla każdego klubu
+    tekstury do podmiany w grze w OUTP/kits/<klub>/: koszulki z numerami 2–11, bramkarz, spodenki (pole, bramkarz),
+    getry (osobny materiał albo skóra łydek z domalowanymi getrami)
+    """
     ms = meshes()
     for role in ("shirt", "shorts", "boots", "socks", "leg"):
         if P[role] and P[role] in ms:
@@ -309,42 +317,44 @@ def textures(front_sign, floor):
     else:
         s = 1.0
     alpha = np.ones((size, size, 1), np.float32)
-    set_image(node, np.concatenate([shirt_image(shirt, front_sign, "koszulka.png") * s, alpha], -1), "koszulka_lks")
-    # bramkarz: osobna tekstura do podmiany w grze (UV ta sama), spodenki czarne
-    gk = np.concatenate([shirt_image(shirt, front_sign, "koszulka_bramkarz.png") * s, alpha], -1)
-    save_png(gk, os.path.join(OUTP, "koszulka_bramkarz_uv.png"))
+    kits_dir = os.path.join(OUT, "kits")
+    shirt_rgba = lambda png, verbose=False: np.concatenate(
+        [shirt_image(shirt, front_sign, png, size, verbose) * s, alpha], -1)
     shorts_src = pixels(image_of(ms[P["shorts"]].data.materials[0]).image)
-    gk_shorts = shorts_src.copy()
-    gk_shorts[..., :3] = srgb2lin((30, 30, 32)) * (shade(shorts_src[..., :3]) if P["folds"] else 1.0)
-    gk_shorts[..., 3] = 1
-    save_png(gk_shorts, os.path.join(OUTP, "spodenki_bramkarz_uv.png"))
-    # koszulki z numerami (gra podmienia teksturę zawodnikowi)
-    os.makedirs(os.path.join(OUTP, "numery"), exist_ok=True)
-    for n in range(2, 12):
-        im = np.concatenate([shirt_image(shirt, front_sign, f"koszulka_{n:02d}.png") * s, alpha], -1)
-        save_png(im, os.path.join(OUTP, "numery", f"koszulka_{n:02d}.png"))
-    recolor(ms[P["shorts"]].data.materials[0], (196, 22, 36), flat=not P["folds"])
+    flat = not P["folds"]
+    socks_mat = ms[P["socks"]].data.materials[0] if P["socks"] else None
+    socks_src = pixels(image_of(socks_mat).image) if socks_mat else None
+    leg = ms[P["leg"]] if P["leg"] else None
+    if leg is not None:
+        lsrc = pixels(image_of(leg.data.materials[0]).image)
+        top = floor + 0.47                                # getry do 0,47 m nad ziemią
+        simg, smask = rasterize(leg, lsrc.shape[0], lambda pos, n: np.where((pos[:, 2] < top)[:, None], 1.0, -1.0))
+        is_sock = (smask & (simg[..., 0] >= 0))[..., None]
+
+    def socks_image(rgb):
+        if socks_src is not None:
+            return recolored(socks_src, rgb, flat=True)
+        lo = lsrc.copy()
+        lo[..., :3] = np.where(is_sock, srgb2lin(rgb) * np.clip(shade(lsrc[..., :3]), 0.85, 1.1), lsrc[..., :3])
+        return lo
+
+    for name, kit in KITS.items():
+        src, dst = os.path.join(kits_dir, name), os.path.join(OUTP, "kits", name)
+        os.makedirs(dst, exist_ok=True)
+        if name == "lks":
+            # (domyślny strój w modelu)
+            set_image(node, shirt_rgba(os.path.join(src, "koszulka.png"), True), "koszulka_lks")
+            recolor(ms[P["shorts"]].data.materials[0], kit["shorts"], flat=flat)
+            sock_node = image_of(socks_mat) if socks_mat else image_of(leg.data.materials[0])
+            set_image(sock_node, socks_image(kit["socks"]), "getry_lks")
+        for n in range(2, 12):
+            save_png(shirt_rgba(os.path.join(src, f"koszulka_{n:02d}.png")), os.path.join(dst, f"koszulka_{n:02d}.png"))
+        save_png(shirt_rgba(os.path.join(src, "koszulka_bramkarz.png")), os.path.join(dst, "koszulka_bramkarz.png"))
+        save_png(recolored(shorts_src, kit["shorts"], flat), os.path.join(dst, "spodenki.png"))
+        save_png(recolored(shorts_src, kit["keeper_shorts"], flat), os.path.join(dst, "spodenki_bramkarz.png"))
+        save_png(socks_image(kit["socks"]), os.path.join(dst, "getry.png"))
+        print(f"[players] strój {name}: 13 tekstur")
     recolor(ms[P["boots"]].data.materials[0], (26, 26, 28))
-    white = srgb2lin((236, 236, 232))
-    if P["socks"]:
-        recolor(ms[P["socks"]].data.materials[0], (236, 236, 232), flat=True)
-        return
-    # getry: biel na skórze łydek od cholewki butów do kilku cm pod kolanem
-    leg = ms[P["leg"]]
-    lnode = image_of(leg.data.materials[0])
-    lsrc = pixels(lnode.image)
-    ls = lsrc.shape[0]
-    top = floor + 0.47                                # getry do 0,47 m nad ziemią
-
-    def sock(pos, n):
-        return np.where((pos[:, 2] < top)[:, None], white, -1.0)
-
-    simg, smask = rasterize(leg, ls, sock)
-    is_sock = smask & (simg[..., 0] >= 0)
-    lo = lsrc.copy()
-    lo[..., :3] = np.where(is_sock[..., None], white * np.clip(shade(lsrc[..., :3]), 0.85, 1.1), lsrc[..., :3])
-    set_image(lnode, lo, "nogi_getry")
-    print(f"[players] getry: do {top - floor:.2f} m nad ziemią")
 
 
 # ---------------------------------------------------------------------------------------------------- animacje
@@ -503,7 +513,8 @@ def main():
             speeds[n] = round(v, 3)
         print(f"[players] klip {n}: {frames} klatek" + (f", {v:.2f} m/s" if n in IN_PLACE else ""))
     # dla gry (src/team.ts): materiały koszulki i spodenek (podmiana tekstur: numery, bramkarz), prędkości biegów
-    json.dump({"model": PROFILE, "shirt": P["shirt"], "shorts": P["shorts"], "hair": P["hair"], "speeds": speeds},
+    json.dump({"model": PROFILE, "shirt": P["shirt"], "shorts": P["shorts"], "socks": P["socks"] or P["leg"],
+               "hair": P["hair"], "kits": list(KITS), "speeds": speeds},
               open(os.path.join(OUTP, "pilkarze.json"), "w"), indent=1)
     tris = {o.data.materials[0].name: tri_count(o) for o in bpy.data.objects if o.type == "MESH"}
     print(f"[players] trójkąty razem {sum(tris.values())}: " + ", ".join(f"{k} {v}" for k, v in sorted(tris.items(), key=lambda x: -x[1])))

@@ -2,7 +2,12 @@
  "model": "man",
  "shirt": "T_shirt",
  "shorts": "Classic_Shorts",
+ "socks": "Std_Skin_Leg",
  "hair": "embed_hair_male",
+ "kits": [
+  "lks",
+  "widzew"
+ ],
  "speeds": {
   "Dribble": 2.856,
   "JogForward": 2.647,

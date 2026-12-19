@@ -12,7 +12,7 @@ import { loadPrivateAsset } from './private';
  * stadionu są statyczne.
  */
 
-interface Meta { shirt: string; shorts: string; hair: string; speeds: Record<string, number> }
+interface Meta { shirt: string; shorts: string; socks: string; hair: string; speeds: Record<string, number> }
 
 /** Pliki drużyny: publiczne z assets/ albo z odszyfrowanej paczki (tools/players/pack.mjs: "LKS1" | nagłówek | dane). */
 interface Files { glb(): Promise<ArrayBuffer>; json(): Promise<Meta>; url(path: string): string }
@@ -67,7 +67,10 @@ const WEST = -Math.PI / 2;
 const BALL_R = 0.11;
 const HAIR_TINTS = [0xffffff, 0x8a7a6a, 0x4a3c30, 0xb8a080, 0x2a2420];
 
-type Mode = 'off' | 'walkout' | 'warmup';
+type Mode = 'off' | 'walkout' | 'warmup' | 'match';
+/** stroje (tools/players/kit_textures.py): tekstury w textures/pilkarze/<klub>/ */
+export type Kit = 'lks' | 'widzew';
+const SOUTH = 0;                    // yaw patrzenia w +z
 const yawTo = (from: THREE.Vector3, to: THREE.Vector3) => Math.atan2(to.x - from.x, to.z - from.z);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -106,7 +109,7 @@ function ballMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** Piłka: leży, toczy się, leci łukiem albo jest trzymana (pozycja z funkcji). */
-class Ball {
+export class Ball {
   readonly mesh: THREE.Mesh;
   private mode: 'rest' | 'roll' | 'fly' | 'hold' | 'free' = 'rest';
   private from = new THREE.Vector3();
@@ -509,6 +512,41 @@ class Exercises {
   }
 }
 
+/** model, klipy i czasy kontaktu: wczytywane raz dla wszystkich drużyn */
+interface Assets { gltf: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }; meta: Meta; files: Files; timing: Timing }
+let assets: Promise<Assets> | null = null;
+
+function loadAssets(loader: GLTFLoader): Promise<Assets> {
+  assets ??= (async () => {
+    const files = await teamFiles();
+    const [gltf, meta] = await Promise.all([files.glb().then((b) => loader.parseAsync(b, '')), files.json()]);
+    gltf.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (m?.name === meta.hair) {
+        // włosy to karty z alfą: próg + alpha-to-coverage na MSAA (jak liście drzew)
+        m.transparent = false;
+        m.alphaTest = 0.4;
+        m.alphaToCoverage = true;
+        m.side = THREE.DoubleSide;
+      }
+    });
+    return { gltf, meta, files, timing: measure(gltf.scene, gltf.animations) };
+  })();
+  return assets;
+}
+
+let ballParts: [THREE.BufferGeometry, THREE.Material] | null = null;
+
+/** piłka meczowa i treningowa (geometria i materiał wspólne) */
+export function makeBall(): Ball {
+  ballParts ??= [new THREE.SphereGeometry(BALL_R, 32, 20), ballMaterial()];
+  return new Ball(...ballParts);
+}
+
+/**
+ * Drużyna w stroju `kit` na połowie `side` (1: południowa, broni bramki z = +52,5; −1: północna). Pokaz [P]: ŁKS sam;
+ * mecz (src/match.ts): dwie drużyny jednocześnie.
+ */
 export class Team {
   mode: Mode = 'off';
   private players: Player[] = [];
@@ -521,20 +559,21 @@ export class Team {
   private timing: Timing = { pass: 0.5, juggle: 0.1, catch: 0.5 };
   private readonly group = new THREE.Group();
 
-  constructor(scene: THREE.Scene, private readonly lighting: Lighting, private readonly loader: GLTFLoader) {
+  constructor(scene: THREE.Scene, private readonly lighting: Lighting, private readonly loader: GLTFLoader,
+    private readonly kit: Kit = 'lks', private readonly side: 1 | -1 = 1) {
     this.group.visible = false;
     this.group.add(this.shadows.mesh);
     scene.add(this.group);
   }
 
   get label() {
-    return { off: 'Drużyna: nie', walkout: 'Drużyna: wybieg', warmup: 'Drużyna: rozgrzewka' }[this.mode];
+    return { off: 'Drużyna: nie', walkout: 'Drużyna: wybieg', warmup: 'Drużyna: rozgrzewka', match: 'Drużyna: mecz' }[this.mode];
   }
 
   /** kolejny tryb: wybiegnięcie → rozgrzewka → schowana */
   async toggle(): Promise<string> {
     await this.load();
-    const next: Mode = this.mode === 'off' ? 'walkout' : this.mode === 'walkout' ? 'warmup' : 'off';
+    const next: Mode = this.mode === 'off' || this.mode === 'match' ? 'walkout' : this.mode === 'walkout' ? 'warmup' : 'off';
     this.mode = next;
     this.drills = [];
     this.schedule = [];
@@ -546,37 +585,28 @@ export class Team {
 
   private load() {
     this.loading ??= (async () => {
-      const files = await teamFiles();
-      const [gltf, meta] = await Promise.all([files.glb().then((b) => this.loader.parseAsync(b, '')), files.json()]);
+      const { gltf, meta, files, timing } = await loadAssets(this.loader);
+      this.timing = timing;
       const tex = new THREE.TextureLoader();
+      const cache = new Map<string, THREE.Texture>();
       const map = (name: string) => {
-        const t = tex.load(files.url(`textures/pilkarze/${name}.webp`));
-        t.flipY = false;
-        t.colorSpace = THREE.SRGBColorSpace;
-        return t;
-      };
-      gltf.scene.traverse((o) => {
-        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-        if (m?.name === meta.hair) {
-          // włosy to karty z alfą: próg + alpha-to-coverage na MSAA (jak liście drzew)
-          m.transparent = false;
-          m.alphaTest = 0.4;
-          m.alphaToCoverage = true;
-          m.side = THREE.DoubleSide;
+        if (!cache.has(name)) {
+          const t = tex.load(files.url(`textures/pilkarze/${this.kit}/${name}.webp`));
+          t.flipY = false;
+          t.colorSpace = THREE.SRGBColorSpace;
+          cache.set(name, t);
         }
-      });
-      this.timing = measure(gltf.scene, gltf.animations);
-      const ballGeo = new THREE.SphereGeometry(BALL_R, 32, 20);
-      const ballMat = ballMaterial();
+        return cache.get(name)!;
+      };
       for (let i = 0; i < 6; i++) {
-        const b = new Ball(ballGeo, ballMat);
+        const b = makeBall();
         b.mesh.visible = false;
         this.balls.push(b);
         this.group.add(b.mesh);
       }
       for (let i = 0; i < 11; i++) {
         const model = cloneSkinned(gltf.scene);
-        const hair = new THREE.Color(HAIR_TINTS[(i * 3) % HAIR_TINTS.length]);
+        const hair = new THREE.Color(HAIR_TINTS[(i * 3 + (this.side > 0 ? 0 : 2)) % HAIR_TINTS.length]);
         model.traverse((o) => {
           const mesh = o as THREE.Mesh;
           if (!mesh.isMesh) return;
@@ -585,7 +615,8 @@ export class Team {
           mesh.receiveShadow = true;
           const m = (mesh.material as THREE.MeshStandardMaterial).clone();
           if (m.name === meta.shirt) m.map = map(i === 0 ? 'koszulka_bramkarz' : `koszulka_${String(i + 1).padStart(2, '0')}`);
-          else if (m.name === meta.shorts && i === 0) m.map = map('spodenki_bramkarz');
+          else if (m.name === meta.shorts) m.map = map(i === 0 ? 'spodenki_bramkarz' : 'spodenki');
+          else if (m.name === meta.socks) m.map = map('getry');
           else if (m.name === meta.hair) m.color.copy(hair);
           mesh.material = m;
         });
@@ -598,33 +629,68 @@ export class Team {
     return this.loading;
   }
 
-  /** wybiegnięcie gęsiego z tunelu, rząd przy linii środkowej przodem do trybuny, potem truchtem na pozycje */
-  private walkout() {
+  /** punkt boiska z układu „naszej” połowy (z > 0) na połowę tej drużyny */
+  private at(x: number, z: number) {
+    return new THREE.Vector3(x * this.side, 0, z * this.side);
+  }
+
+  private get forwardYaw() {
+    return this.side > 0 ? NORTH : SOUTH;
+  }
+
+  /**
+   * mecz: wybiegnięcie z tunelu kolumną `lane` (m od osi tunelu, opóźnienie `delay`), rząd przy linii środkowej,
+   * potem ustawienie do rozpoczęcia (`kickoff`: napastnicy przy piłce, inaczej poza kołem środkowym)
+   */
+  async enterMatch(lane: number, delay: number, kickoff: boolean) {
+    await this.load();
+    this.mode = 'match';
+    this.drills = [];
+    this.schedule = [];
+    this.group.visible = true;
+    this.walkout(lane, delay, kickoff);
+  }
+
+  hide() {
+    this.mode = 'off';
+    this.drills = [];
+    this.schedule = [];
+    this.group.visible = false;
+  }
+
+  /**
+   * wybiegnięcie gęsiego z tunelu (kolumna `lane` m od osi), rząd przy linii środkowej po swojej stronie przodem do
+   * trybuny głównej, potem truchtem na pozycje
+   */
+  private walkout(lane = 0, delay = 0, kickoff = true) {
     this.balls.forEach((b) => (b.mesh.visible = false));
     let arrived = 0;
+    const door = TUNNEL_DOOR.clone().setZ(lane), mouth = TUNNEL_MOUTH.clone().setZ(lane);
     this.players.forEach((p, i) => {
       p.root.visible = false;
       p.stop();
-      p.pos.copy(TUNNEL_DOOR);
+      p.pos.copy(door);
       p.yaw = Math.PI / 2;
-      const slot = new THREE.Vector3(LINEUP_X, 0, 1.6 + i * 1.15);
-      this.after(i * 0.75, () => {
+      const slot = new THREE.Vector3(LINEUP_X, 0, this.side * (1.3 + i * 1.15));
+      this.after(delay + i * 0.75, () => {
         p.root.visible = true;
-        p.moveTo([TUNNEL_MOUTH, new THREE.Vector3(LINEUP_X - 3, 0, slot.z), slot], 4.3, 'MediumRun', () => {
+        p.moveTo([mouth, new THREE.Vector3(LINEUP_X - 3, 0, slot.z), slot], 4.3, 'MediumRun', () => {
           p.play(i % 2 ? 'BreathingIdle' : 'OffensiveIdle', { offset: Math.random() * 3 });
           p.face(WEST);
-          if (++arrived === this.players.length) this.after(6, () => this.toPositions());
+          if (++arrived === this.players.length) this.after(6, () => this.toPositions(kickoff));
         });
       });
     });
   }
 
-  private toPositions() {
+  private toPositions(kickoff = true) {
     this.players.forEach((p, i) => {
-      const [x, z] = FORMATION[i];
-      this.after(Math.random() * 0.8, () => p.moveTo([new THREE.Vector3(x, 0, z)], 2.4, 'JogForward', () => {
+      let [x, z] = FORMATION[i];
+      // (drużyna, która nie rozpoczyna: napastnicy poza kołem środkowym)
+      if (!kickoff && i >= 9) [x, z] = [i === 9 ? 7 : -7, 10.5];
+      this.after(Math.random() * 0.8, () => p.moveTo([this.at(x, z)], 2.4, 'JogForward', () => {
         p.play(i === 0 ? 'GkIdle' : ['OffensiveIdle', 'SoccerIdle', 'BreathingIdle'][i % 3], { offset: Math.random() * 4 });
-        p.face(NORTH);
+        p.face(this.forwardYaw);
       }));
     });
   }
@@ -634,9 +700,9 @@ export class Team {
     const P = this.players, B = this.balls;
     if (!P[0].root.visible) {
       // (rozgrzewka bez wybiegnięcia: od razu na boisku)
-      P.forEach((p, i) => { p.root.visible = true; p.pos.set(FORMATION[i][0], 0, FORMATION[i][1]); });
+      P.forEach((p, i) => { p.root.visible = true; p.pos.copy(this.at(FORMATION[i][0], FORMATION[i][1])); });
     }
-    const v = (x: number, z: number) => new THREE.Vector3(x, 0, z);
+    const v = (x: number, z: number) => this.at(x, z);
     const stations: { who: number[]; at: THREE.Vector3[]; start: () => { update(dt: number): void } }[] = [
       { who: [0, 1], at: [v(0, 50.6), v(0, 39)], start: () => new Keeper(P[0], P[1], B[0], this.timing) },
       { who: [2, 3], at: [v(-22, 14), v(-22, 26)], start: () => new PassingPair(P[2], P[3], B[1], this.timing) },

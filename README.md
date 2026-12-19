@@ -72,6 +72,7 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
 - **[L]:** Przełączanie oświetlenia Dzień / Noc (włączenie jupiterów).
 - **[O]:** Pogoda: pochmurne popołudnie (17.09, 16:00), upalne bezchmurne popołudnie (20.07, 17:30, niebo z modelu atmosfery, ostre cienie), mgła (nocą świeci w niej światło jupiterów), burza (deszcz, błyskawice, mokra murawa z kałużami w polu bramkowym); każda także nocą.
 - **[M]:** Dźwięk pogody wł./wył. (deszcz, grzmoty; startuje po pierwszym kliknięciu lub klawiszu).
+- **[G] / „Graj!”:** Wybór meczu (na razie derby z Widzewem): obie drużyny wybiegają razem z tunelu dwiema kolumnami, stają w dwóch rzędach przy linii środkowej, potem ustawiają się do rozpoczęcia (ŁKS w południowej połowie, rozpoczyna; Widzew w północnej), piłka na środku. Drugie naciśnięcie kończy mecz.
 - **[P]:** Drużyna ŁKS w strojach z sezonu mistrzowskiego 1997/98: pierwsze naciśnięcie — wybiegnięcie z tunelu harmonijkowego, rząd przy linii środkowej przodem do trybuny głównej, potem rozbiegnięcie na pozycje (4-4-2); drugie — rozgrzewka z piłkami (pary podające, żonglerka, ćwiczenia, dośrodkowania do bramkarza); trzecie — drużyna schodzi.
 - **[K]:** Tryb Kibice: flagi kibiców na siatce Galery (KOZINY, FORZA ŁKS, BAŁUTY, TEOFILÓW…, z meczu z Cracovią 5.03.2012).
 - **[V]:** Przełączanie trybu: Spacer (widok FPV z kolizjami, grawitacją i wchodzeniem po stopniach do 48 cm) / Dron (lot swobodny).
@@ -121,13 +122,15 @@ npm run test:quality    # adaptacyjna rozdzielczość bez GPU
 ## ⚽ Piłkarze
 
 Strój z sezonu 1997/98 rysuje `tools/players/kit_textures.py` (biała koszulka z rombem ATLAS, szachownicą i czerwonymi
-bokami, herb z `tools/players/przeplatanka.png`, numery; czerwone spodenki, białe getry). `tools/players/build.sh`
+bokami, herb z `tools/players/przeplatanka.png`, numery; czerwone spodenki, białe getry) i strój Widzewa (żółta
+koszulka w delikatne prążki, czarny pas z napisem sponsora, trzy paski na ramionach, herb z
+`tools/players/herb_widzew.png`; czarne spodenki, żółte getry; bramkarz w granatowym). `tools/players/build.sh`
 przerabia w Blenderze gotowy model z rigiem — publikowany jest [„Man Player”](https://sketchfab.com/3d-models/man-player-4c7133dbb06e4136891d59231372d818)
 autorstwa RiverofCreative (Sketchfab, CC BY 4.0), plik źródłowy w `build/players/src/` (poza gitem; profil
 `PLAYER_MODEL`, domyślnie `man`): wzór przeniesiony
 na UV koszulki przez punkt 3D każdego texela, spodenki, buty i getry przemalowane, klipy Mixamo (`build/mixamo/*.fbx`,
 pobrane z konta Mixamo, poza gitem) przeniesione na kości modelu względem pozy odniesienia. Wynik: `public/assets/pilkarze.glb`,
-`pilkarze.json`, koszulki z numerami w `public/assets/textures/pilkarze/`. W grze (`src/team.ts`) klony modelu z własnymi
+`pilkarze.json`, stroje klubów (koszulki z numerami, bramkarz, spodenki, getry) w `public/assets/textures/pilkarze/<klub>/`. W grze (`src/team.ts`) klony modelu z własnymi
 mikserami, piłki z 32 łat liczone w shaderze, miękkie cienie na murawie od słońca albo od czterech masztów.
 
 Prywatny wariant z modelem z gry (`PLAYER_MODEL=cr tools/players/build.sh`) jest publikowany wyłącznie jako szyfrogram
@@ -137,6 +140,7 @@ z `?sv` po podaniu hasła ładuje go zamiast Man Playera.
 ```bash
 node tools/team_shots.mjs     # zrzuty drużyny w kolejnych fazach i czas GPU (dzień, noc)
 node tools/weather_shots.mjs  # każda pogoda w dzień i w nocy z kilku ujęć i czas GPU
+node tools/match_shots.mjs    # derby (src/match.ts): okno wyboru, wybieg, rzędy, ustawienie i czas GPU 22 zawodników
 ```
 
 ## 🛠️ Rekonstrukcja w Blenderze (CLI)

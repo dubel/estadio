@@ -12,6 +12,7 @@ import { loadPrivateAsset } from './private';
 import { GpuTimer } from './gpuTimer';
 import { AdaptiveScale } from './quality';
 import { Team } from './team';
+import { Match, type Fixture } from './match';
 import { Pitch } from './pitch';
 import { Ambience } from './ambience';
 import { WEATHERS, WEATHER_LABEL, type Weather } from './weather';
@@ -372,6 +373,8 @@ window.addEventListener('keydown', (e) => {
     case 'KeyK': toggleFans(); break;
     case 'KeyP': void toggleTeam(); break;
     case 'KeyO': cycleWeather(); break;
+    case 'KeyG': openPlayModal(); break;
+    case 'Escape': closePlayModal(); break;
     case 'KeyM': ambience.setMuted(!ambience.muted); break;
     case 'Digit1': setViewpoint(0); break;
     case 'Digit2': setViewpoint(1); break;
@@ -438,10 +441,51 @@ function toggleFans() {
 }
 
 async function toggleTeam() {
+  if (match.active) endMatch();
   const label = await team.toggle();
   document.getElementById('btn-team')?.classList.toggle('active', team.mode !== 'off');
   const el = document.getElementById('team-label');
   if (el) el.textContent = label;
+}
+
+// --- GRAJ!: okno wyboru meczu ---
+const playModal = document.getElementById('play-modal');
+
+function openPlayModal() {
+  if (match.active) { endMatch(); return; }
+  controls.unlock();
+  releaseKeys();
+  playModal?.classList.remove('hidden');
+  playModal?.setAttribute('aria-hidden', 'false');
+  (playModal?.querySelector('.fixture') as HTMLElement | null)?.focus();
+}
+
+function closePlayModal() {
+  playModal?.classList.add('hidden');
+  playModal?.setAttribute('aria-hidden', 'true');
+}
+
+async function startMatch(fixture: Fixture) {
+  closePlayModal();
+  if (team.mode !== 'off') {
+    team.hide();
+    document.getElementById('btn-team')?.classList.remove('active');
+    const el = document.getElementById('team-label');
+    if (el) el.textContent = team.label;
+  }
+  const label = document.getElementById('play-label');
+  if (label) label.textContent = 'Zakończ mecz';
+  document.getElementById('btn-play')?.classList.add('active');
+  setViewpoint(0);                     // (środek murawy: widać wybiegnięcie i ustawienie)
+  camera.lookAt(-30, 2, 0);
+  await match.start(fixture);
+}
+
+function endMatch() {
+  match.stop();
+  const label = document.getElementById('play-label');
+  if (label) label.textContent = 'Graj!';
+  document.getElementById('btn-play')?.classList.remove('active');
 }
 
 function toggleMode() {
@@ -472,6 +516,8 @@ if (import.meta.env.DEV) {
   (window as any).__isNight = () => lighting.isNight;
   (window as any).__ambience = () => ambience;
   (window as any).__team = () => team;
+  (window as any).__match = () => match;
+  (window as any).__startMatch = startMatch;
   (window as any).__setCam = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {
     camera.position.set(x, y, z);
     controls.object.position.set(x, y, z);
@@ -536,6 +582,11 @@ document.getElementById('btn-mode')?.addEventListener('click', toggleMode);
 document.getElementById('btn-fans')?.addEventListener('click', toggleFans);
 document.getElementById('btn-team')?.addEventListener('click', () => void toggleTeam());
 document.getElementById('btn-weather')?.addEventListener('click', cycleWeather);
+document.getElementById('btn-play')?.addEventListener('click', openPlayModal);
+document.getElementById('play-cancel')?.addEventListener('click', closePlayModal);
+playModal?.addEventListener('click', (e) => { if (e.target === playModal) closePlayModal(); });
+document.querySelectorAll<HTMLElement>('.fixture').forEach((b) =>
+  b.addEventListener('click', () => void startMatch(b.dataset.fixture as Fixture)));
 document.querySelectorAll('.vp-btn').forEach(btn => {
   btn.addEventListener('click', (e) => {
     const target = e.currentTarget as HTMLElement;
@@ -549,6 +600,8 @@ const NO_SHADOW_CASTERS = /^(Teren|Plac|Murawa|Bieznia|Slad_Biezni)/;
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // Drużyna ŁKS 1997/98 (src/team.ts): model i klipy doczytywane przy pierwszym [P]
 const team = new Team(scene, lighting, loader);
+// Mecze („Graj!”, src/match.ts): na razie derby z Widzewem
+const match = new Match(scene, lighting, loader);
 const fillBar = document.getElementById('progress-fill');
 const statusText = document.getElementById('loading-status');
 const loadingOverlay = document.getElementById('loading');
@@ -727,6 +780,7 @@ function animate() {
   cornerFlags.update(clock.getElapsedTime());
   fans.update(clock.getElapsedTime());
   team.update(delta);
+  match.update(delta);
   gpuTimer.begin();
   postfx.render();
   gpuTimer.end();

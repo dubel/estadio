@@ -1,7 +1,10 @@
-# Tekstury stroju ŁKS z sezonu mistrzowskiego 1997/98 (wzór: zdjęcia meczowe 1998 i replika koszulki; własny rysunek,
-# bez zdjęć): biała koszulka z niebieskim rombem ATLAS, czarno-białą i czerwono-białą szachownicą wzdłuż boków, czerwonymi
-# bokami, paskami na barkach i czarno-białym kołnierzem w serek; czerwone spodenki, białe getry, czarne buty.
-#   python3 tools/players/kit_textures.py build/players
+# Tekstury strojów (własny rysunek, bez zdjęć; zdjęcia tylko jako wzór):
+# - ŁKS, sezon mistrzowski 1997/98 (zdjęcia meczowe 1998, replika koszulki): biała koszulka z niebieskim rombem ATLAS,
+#   czarno-białą i czerwono-białą szachownicą wzdłuż boków, czerwonymi bokami, paskami na barkach i czarno-białym
+#   kołnierzem w serek; czerwone spodenki, białe getry;
+# - Widzew, koszulka wyjazdowa z drugiej połowy lat 90. (zdjęcie koszulki Bakoma): żółta z czarnym pasem na piersi,
+#   napisem Bakoma, trzema paskami na barkach i czarnym kołnierzem; czarne spodenki, żółte getry.
+#   python3 tools/players/kit_textures.py build/players     → build/players/kits/<klub>/*.png
 # Koszulka: 1024², lewa połowa przód, prawa tył, rzut na płaszczyznę czołową w metrach (X w prawo patrząc na zawodnika,
 # Z w górę od dołu koszulki). tools/players/build_players.py mapuje na to UV z wymiarów ciała (KIT_* niżej).
 import os
@@ -20,7 +23,12 @@ RED = (200, 22, 38)
 BLUE = (22, 74, 168)
 BLACK = (22, 22, 24)
 FONT = "/usr/share/fonts/noto/NotoSans-CondensedBlack.ttf"
-CREST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "przeplatanka.png")   # herb ŁKS, czerwony na białym
+HERE = os.path.dirname(os.path.abspath(__file__))
+CREST = os.path.join(HERE, "przeplatanka.png")             # herb ŁKS, czerwony na białym
+CREST_WIDZEW = os.path.join(HERE, "herb_widzew.png")       # herb Widzewa, RGBA
+YELLOW = (240, 204, 34)
+YELLOW_DARK = (233, 196, 30)
+NAVY = (26, 42, 96)
 
 # wymiary w metrach na „przeciętnym” zawodniku (koszulka od dołu do szyi ok. 0,56 m, pół klatki ok. 0,17 m)
 NECK = 0.56
@@ -86,28 +94,28 @@ def front():
     return im
 
 
-def back(number=None, fill=RED, edge=BLACK, base=WHITE):
+def back(number=None, fill=RED, edge=BLACK, base=WHITE, stripe=WHITE):
     X, Z = grid()
     img = np.empty(X.shape + (3,), np.uint8)
     img[:] = base
     im = Image.fromarray(img)
     d = ImageDraw.Draw(im)
-    collar(d, front=False)
+    collar(d, front=False, stripe=stripe)
     if number is not None:
         # numer jak na replice: czerwony z obwódką, ok. 24 cm
         text(d, str(number), 0.0, 0.31, 0.24, fill, edge)
     return im
 
 
-def collar(d, front):
-    """kołnierz w serek z przodu, prosty z tyłu: czarny z białym prążkiem"""
+def collar(d, front, stripe=WHITE):
+    """kołnierz w serek z przodu, prosty z tyłu: czarny z prążkiem"""
     if front:
         pts = [(-0.085, NECK + 0.01), (0.0, NECK - 0.085), (0.085, NECK + 0.01)]
     else:
         pts = [(-0.09, NECK - 0.005), (0.0, NECK - 0.02), (0.09, NECK - 0.005)]
     px = [to_px(x, z) for x, z in pts]
     d.line(px, fill=BLACK, width=26, joint="curve")
-    d.line(px, fill=WHITE, width=6, joint="curve")
+    d.line(px, fill=stripe, width=6, joint="curve")
 
 
 def text(d, s, x, z, h, fill, edge=None):
@@ -144,10 +152,52 @@ def crest(im, x, z, h):
     im.paste(Image.new("RGB", m.size, RED), (int(cx - m.width / 2), int(cy - m.height / 2)), m)
 
 
-def goalkeeper():
-    """bramkarz: ciemnozielona koszulka z czarnymi barkami i kołnierzem (projekt umowny, bez zdjęć)"""
+def crest_rgba(im, path, x, z, h):
+    """herb z pliku RGBA (z alfą) wyśrodkowany w (x, z), wysokość h (m)"""
+    src = Image.open(path).convert("RGBA")
+    src = src.crop(src.getbbox())
+    hpx = h / (KIT_Z1 - KIT_Z0) * SIZE
+    wpx = h * src.width / src.height * (SIZE // 2) / (2 * KIT_HALF)
+    m = src.resize((max(1, int(wpx)), max(1, int(hpx))), Image.LANCZOS)
+    cx, cy = to_px(x, z)
+    im.paste(m, (int(cx - m.width / 2), int(cy - m.height / 2)), m)
+
+
+def widzew_front():
+    """żółta koszulka Widzewa z czarnym pasem na piersi (Bakoma), trzema paskami na barkach, herbem"""
     X, Z = grid()
-    green, dark = (24, 92, 58), (14, 50, 34)
+    img = np.empty(X.shape + (3,), np.uint8)
+    img[:] = YELLOW
+    ax = np.abs(X)
+    img[(((X + 1) / 0.03) % 1.0 < 0.25) & (Z >= 0)] = YELLOW_DARK               # wzór w tkaninie: pionowe prążki
+    band = (Z > 0.265) & (Z < 0.395)
+    img[band] = BLACK
+    # trzy paski z barków w dół do pasa: czarne na żółtym, żółte na czarnym pasie
+    for k in range(3):
+        lo = 0.128 + k * 0.016
+        stripe = (ax > lo) & (ax < lo + 0.008) & (Z > 0.265) & (Z < NECK + 0.02)
+        img[stripe & ~band] = BLACK
+        img[stripe & band] = YELLOW
+    img[Z < 0] = YELLOW                                                         # rękawy
+    im = Image.fromarray(img)
+    d = ImageDraw.Draw(im)
+    text(d, "Bakoma", 0.0, 0.33, 0.05, YELLOW)
+    crest_rgba(im, CREST_WIDZEW, 0.088, ARMPIT + 0.07, 0.085)
+    collar(d, front=True, stripe=YELLOW)
+    return im
+
+
+def widzew_back(number=None):
+    im = back(None, base=YELLOW, stripe=YELLOW)
+    if number is not None:
+        text(ImageDraw.Draw(im), str(number), 0.0, 0.31, 0.24, BLACK)
+    return im
+
+
+def goalkeeper(base=(24, 92, 58), dark=(14, 50, 34)):
+    """bramkarz: jednolita koszulka z ciemniejszymi bokami, czarnymi barkami i kołnierzem (projekt umowny)"""
+    X, Z = grid()
+    green = base
     img = np.empty(X.shape + (3,), np.uint8)
     img[:] = green
     img[(np.abs(X) > PANEL) & (Z < ARMPIT)] = dark
@@ -168,23 +218,32 @@ def plain(color, n=64):
     return Image.new("RGB", (n, n), color)
 
 
+# stroje: przód, tył z numerem, bramkarz; kolory spodenek i getr (sRGB) czyta też tools/players/build_from_glb.py
+KITS = {
+    "lks": dict(front=front, back=lambda n: back(n), keeper=lambda: goalkeeper(),
+                shorts=(196, 22, 36), socks=(236, 236, 232), keeper_shorts=(30, 30, 32)),
+    "widzew": dict(front=widzew_front, back=widzew_back, keeper=lambda: goalkeeper(NAVY, (14, 24, 60)),
+                   shorts=(26, 26, 28), socks=(236, 200, 30), keeper_shorts=(30, 30, 32)),
+}
+
+
 def main(out):
-    os.makedirs(out, exist_ok=True)
-    shirt = Image.new("RGB", (SIZE, SIZE))
-    shirt.paste(front(), (0, 0))
-    shirt.paste(back(), (SIZE // 2, 0))
-    shirt.save(os.path.join(out, "koszulka.png"))
-    goalkeeper().save(os.path.join(out, "koszulka_bramkarz.png"))
-    # numery 2–11 (zawodnicy z pola): koszulka z numerem na plecach
-    for n in range(2, 12):
-        im = Image.new("RGB", (SIZE, SIZE))
-        im.paste(front(), (0, 0))
-        im.paste(back(n), (SIZE // 2, 0))
-        im.save(os.path.join(out, f"koszulka_{n:02d}.png"))
-    plain(RED).save(os.path.join(out, "spodenki.png"))
-    plain((236, 236, 232)).save(os.path.join(out, "getry.png"))
-    plain((24, 24, 26)).save(os.path.join(out, "buty.png"))
-    print(f"[kit] → {out}")
+    for name, kit in KITS.items():
+        d = os.path.join(out, "kits", name)
+        os.makedirs(d, exist_ok=True)
+        f = kit["front"]()
+        shirt = Image.new("RGB", (SIZE, SIZE))
+        shirt.paste(f, (0, 0))
+        shirt.paste(kit["back"](None), (SIZE // 2, 0))
+        shirt.save(os.path.join(d, "koszulka.png"))
+        kit["keeper"]().save(os.path.join(d, "koszulka_bramkarz.png"))
+        # numery 2–11 (zawodnicy z pola): koszulka z numerem na plecach
+        for n in range(2, 12):
+            im = Image.new("RGB", (SIZE, SIZE))
+            im.paste(f, (0, 0))
+            im.paste(kit["back"](n), (SIZE // 2, 0))
+            im.save(os.path.join(d, f"koszulka_{n:02d}.png"))
+        print(f"[kit] {name} → {d}")
 
 
 if __name__ == "__main__":
