@@ -229,6 +229,15 @@ export class Lighting {
     }
   }
 
+  /**
+   * Źródła miękkich cieni na murawie dla obiektów spoza statycznych map cieni (zawodnicy, piłki, src/team.ts):
+   * w dzień słońce (kierunek do słońca), nocą cztery maszty (pozycje głowic).
+   */
+  groundShadowSources(): { direction?: THREE.Vector3; position?: THREE.Vector3; strength: number }[] {
+    if (this.isNight) return this.spots.map((s) => ({ position: s.position, strength: 0.28 }));
+    return [{ direction: this.sun.position.clone().sub(this.sun.target.position).normalize(), strength: 0.4 }];
+  }
+
   /** Reflektory dla rozpraszania w powietrzu (src/postfx.ts); pusto w dzień. */
   get beams(): Beam[] {
     if (!this.isNight) return [];

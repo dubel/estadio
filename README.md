@@ -70,6 +70,7 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
   - `7` — Bramka Południowa
   - `8` — Tunel pod Trybuną Główną (schody na widownię)
 - **[L]:** Przełączanie oświetlenia Dzień / Noc (włączenie jupiterów).
+- **[P]:** Drużyna ŁKS w strojach z sezonu mistrzowskiego 1997/98: pierwsze naciśnięcie — wybiegnięcie z tunelu harmonijkowego, rząd przy linii środkowej przodem do trybuny głównej, potem rozbiegnięcie na pozycje (4-4-2); drugie — rozgrzewka z piłkami (pary podające, żonglerka, ćwiczenia, dośrodkowania do bramkarza); trzecie — drużyna schodzi.
 - **[K]:** Tryb Kibice: flagi kibiców na siatce Galery (KOZINY, FORZA ŁKS, BAŁUTY, TEOFILÓW…, z meczu z Cracovią 5.03.2012).
 - **[V]:** Przełączanie trybu: Spacer (widok FPV z kolizjami, grawitacją i wchodzeniem po stopniach do 48 cm) / Dron (lot swobodny).
 - **Mysz + WASD + Shift:** Rozglądanie po kliknięciu w canvas, poruszanie się, sprint.
@@ -103,6 +104,26 @@ Rozdzielczość dopasowuje się do 60 FPS (`src/quality.ts`, skala 1…0,58; `?s
 ```bash
 npm run perf            # czas GPU (Vulkan, timer query) i draw calle w 4 ujęciach, dzień i noc; zrzuty w .shots/
 npm run test:quality    # adaptacyjna rozdzielczość bez GPU
+```
+
+## ⚽ Piłkarze
+
+Strój z sezonu 1997/98 rysuje `tools/players/kit_textures.py` (biała koszulka z rombem ATLAS, szachownicą i czerwonymi
+bokami, herb z `tools/players/przeplatanka.png`, numery; czerwone spodenki, białe getry). `tools/players/build.sh`
+przerabia w Blenderze gotowy model z rigiem — publikowany jest [„Man Player”](https://sketchfab.com/3d-models/man-player-4c7133dbb06e4136891d59231372d818)
+autorstwa RiverofCreative (Sketchfab, CC BY 4.0), plik źródłowy w `build/players/src/` (poza gitem; profil
+`PLAYER_MODEL`, domyślnie `man`): wzór przeniesiony
+na UV koszulki przez punkt 3D każdego texela, spodenki, buty i getry przemalowane, klipy Mixamo (`build/mixamo/*.fbx`,
+pobrane z konta Mixamo, poza gitem) przeniesione na kości modelu względem pozy odniesienia. Wynik: `public/assets/pilkarze.glb`,
+`pilkarze.json`, koszulki z numerami w `public/assets/textures/pilkarze/`. W grze (`src/team.ts`) klony modelu z własnymi
+mikserami, piłki z 32 łat liczone w shaderze, miękkie cienie na murawie od słońca albo od czterech masztów.
+
+Prywatny wariant z modelem z gry (`PLAYER_MODEL=cr tools/players/build.sh`) jest publikowany wyłącznie jako szyfrogram
+`public/assets/pilkarze_sv.enc` (paczka `tools/players/pack.mjs`, szyfrowanie jak otoczenia ze Street View); strona
+z `?sv` po podaniu hasła ładuje go zamiast Man Playera.
+
+```bash
+node tools/team_shots.mjs   # zrzuty drużyny w kolejnych fazach i czas GPU (dzień, noc)
 ```
 
 ## 🛠️ Rekonstrukcja w Blenderze (CLI)

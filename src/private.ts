@@ -1,4 +1,5 @@
-// Prywatny wariant otoczenia (?sv): plik zaszyfrowany tools/encrypt_asset.mjs (PBKDF2-SHA256 + AES-256-GCM).
+// Prywatny wariant (?sv: otoczenie ze Street View, drużyna z modelu z gry): pliki zaszyfrowane
+// tools/encrypt_asset.mjs (PBKDF2-SHA256 + AES-256-GCM).
 // Bez hasła publikowany jest tylko szyfrogram; hasło zapamiętywane w localStorage tej przeglądarki.
 const ITERATIONS = 600000;  // jak w tools/encrypt_asset.mjs
 const STORAGE_KEY = 'estadio.sv.haslo';
@@ -28,7 +29,7 @@ export async function loadPrivateAsset(url: string): Promise<ArrayBuffer | null>
   const buf = await res.arrayBuffer();
   let password = storedPassword();
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (!password) password = window.prompt('Hasło do prywatnego widoku otoczenia:');
+    if (!password) password = window.prompt('Hasło do prywatnego wariantu (?sv):');
     if (!password) return null;
     try {
       const plain = await decrypt(buf, password);

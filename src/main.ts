@@ -11,6 +11,7 @@ import { Fans } from './fans';
 import { loadPrivateAsset } from './private';
 import { GpuTimer } from './gpuTimer';
 import { AdaptiveScale } from './quality';
+import { Team } from './team';
 
 // --- STAN APLIKACJI ---
 let isFlyMode = false;
@@ -366,6 +367,7 @@ window.addEventListener('keydown', (e) => {
     case 'KeyL': toggleLighting(); break;
     case 'KeyV': toggleMode(); break;
     case 'KeyK': toggleFans(); break;
+    case 'KeyP': void toggleTeam(); break;
     case 'Digit1': setViewpoint(0); break;
     case 'Digit2': setViewpoint(1); break;
     case 'Digit3': setViewpoint(2); break;
@@ -412,6 +414,13 @@ function toggleFans() {
   if (label) label.textContent = fans.visible ? 'Kibice: tak' : 'Kibice: nie';
 }
 
+async function toggleTeam() {
+  const label = await team.toggle();
+  document.getElementById('btn-team')?.classList.toggle('active', team.mode !== 'off');
+  const el = document.getElementById('team-label');
+  if (el) el.textContent = label;
+}
+
 function toggleMode() {
   isFlyMode = !isFlyMode;
   const icon = document.getElementById('mode-icon');
@@ -435,6 +444,8 @@ if (import.meta.env.DEV) {
   (window as any).__setViewpoint = setViewpoint;
   (window as any).__toggleMode = toggleMode;
   (window as any).__toggleFans = toggleFans;
+  (window as any).__toggleTeam = toggleTeam;
+  (window as any).__team = () => team;
   (window as any).__setCam = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {
     camera.position.set(x, y, z);
     controls.object.position.set(x, y, z);
@@ -497,6 +508,7 @@ if (import.meta.env.DEV) {
 document.getElementById('btn-light')?.addEventListener('click', toggleLighting);
 document.getElementById('btn-mode')?.addEventListener('click', toggleMode);
 document.getElementById('btn-fans')?.addEventListener('click', toggleFans);
+document.getElementById('btn-team')?.addEventListener('click', () => void toggleTeam());
 document.querySelectorAll('.vp-btn').forEach(btn => {
   btn.addEventListener('click', (e) => {
     const target = e.currentTarget as HTMLElement;
@@ -508,6 +520,8 @@ document.querySelectorAll('.vp-btn').forEach(btn => {
 // --- WCZYTYWANIE MODELU GLTF ---
 const NO_SHADOW_CASTERS = /^(Teren|Plac|Murawa|Bieznia|Slad_Biezni)/;
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+// Drużyna ŁKS 1997/98 (src/team.ts): model i klipy doczytywane przy pierwszym [P]
+const team = new Team(scene, lighting, loader);
 const fillBar = document.getElementById('progress-fill');
 const statusText = document.getElementById('loading-status');
 const loadingOverlay = document.getElementById('loading');
@@ -678,6 +692,7 @@ function animate() {
   lighting.update(clock.getElapsedTime(), delta, camera.position);
   cornerFlags.update(clock.getElapsedTime());
   fans.update(clock.getElapsedTime());
+  team.update(delta);
   gpuTimer.begin();
   postfx.render();
   gpuTimer.end();

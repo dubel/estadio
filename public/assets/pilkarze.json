@@ -1,0 +1,11 @@
+{
+ "model": "man",
+ "shirt": "T_shirt",
+ "shorts": "Classic_Shorts",
+ "hair": "embed_hair_male",
+ "speeds": {
+  "Dribble": 2.856,
+  "JogForward": 2.647,
+  "MediumRun": 4.783
+ }
+}

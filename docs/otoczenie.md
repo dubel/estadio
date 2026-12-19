@@ -63,7 +63,9 @@ Wzory: zdjęcia z Wikimedia Commons z lat 2005–2015 (`zdjecia/kaliska_commons/
 
 ## Prywatny wariant ze Street View (`?sv`)
 
-Tekstury wieżowców (zdjęcia elewacji wyprostowane z modelu kamery panoramy), bryły Łodzi Kaliskiej, Poczta i poprawiona estakada są w wariancie otoczenia budowanym z lokalnych zrzutów Street View (`zdjecia/demo/build.sh`: `sv_textures.py`, `build_okolica_sv.py`). Zrzuty i niezaszyfrowany model nie wychodzą z komputera; publikowany jest wyłącznie szyfrogram `public/assets/okolica_sv.enc` (`tools/encrypt_asset.mjs`: PBKDF2-SHA256, 600 000 iteracji, AES-256-GCM). Strona z parametrem `?sv` pyta o hasło, zapamiętuje je w localStorage przeglądarki i deszyfruje model lokalnie (`src/private.ts`); bez hasła ładuje zwykłe otoczenie. Hasło jest tylko w `zdjecia/demo/HASLO.txt`. Każda przebudowa dodaje nowy szyfrogram (ok. 2 MB) do historii repozytorium.
+Tekstury wieżowców (zdjęcia elewacji wyprostowane z modelu kamery panoramy), bryły Łodzi Kaliskiej, Poczta i poprawiona estakada są w wariancie otoczenia budowanym z lokalnych zrzutów Street View (`zdjecia/demo/build.sh`: `sv_textures.py`, `build_okolica_sv.py`). Zrzuty i niezaszyfrowany model nie wychodzą z komputera; publikowany jest wyłącznie szyfrogram `public/assets/okolica_sv.enc` (`tools/encrypt_asset.mjs`: PBKDF2-SHA256, 600 000 iteracji, AES-256-GCM). Strona z parametrem `?sv` pyta o hasło, zapamiętuje je w localStorage przeglądarki i deszyfruje model lokalnie (`src/private.ts`); bez hasła ładuje zwykłe otoczenie. Hasło jest tylko w `zdjecia/demo/HASLO.txt`. Tym samym hasłem zaszyfrowany jest prywatny wariant drużyny
+(`public/assets/pilkarze_sv.enc`, `tools/players/build.sh` z `PLAYER_MODEL=cr`): po podaniu hasła [P] wypuszcza
+zawodników z modelu z gry zamiast publicznego Man Playera. Każda przebudowa dodaje nowy szyfrogram (ok. 2 MB) do historii repozytorium.
 
 ## Dalsze kroki (propozycja kolejności)
 
