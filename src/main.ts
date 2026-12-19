@@ -9,6 +9,8 @@ import { WorldCollider } from './collision';
 import { CornerFlags } from './cornerFlags';
 import { Fans } from './fans';
 import { loadPrivateAsset } from './private';
+import { GpuTimer } from './gpuTimer';
+import { AdaptiveScale } from './quality';
 
 // --- STAN APLIKACJI ---
 let isFlyMode = false;
@@ -16,13 +18,22 @@ const clock = new THREE.Clock();
 
 // --- INICJALIZACJA SCENY I RENDERERA ---
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
+// Bez antialias: canvas dostaje tylko pełnoekranowe przejście z src/postfx.ts, MSAA ma cel sceny
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: true,
+  antialias: false,
   powerPreference: 'high-performance'
 });
+// Rozdzielczość: DPR do 1,5 (MSAA 4x przy DPR 2 to 16 próbek/piksel CSS) × skala adaptacyjna (src/quality.ts),
+// która schodzi do 0,58, gdy klatka nie mieści się w 60 FPS. ?scale=0.75 ustala skalę na stałe (pomiary, zrzuty).
+const BASE_PIXEL_RATIO = Math.min(window.devicePixelRatio, 1.5);
+const fixedScale = Number(new URLSearchParams(location.search).get('scale')) || 0;
+const quality = new AdaptiveScale();
+let measureQuality = false;   // włączane po ekranie ładowania (parsowanie GLB i kompilacja to nie koszt klatki)
+renderer.setPixelRatio(BASE_PIXEL_RATIO * (fixedScale || quality.scale));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // MSAA 4x przy DPR 2 to 16 próbek/piksel CSS
+
+const gpuTimer = new GpuTimer(renderer.getContext() as WebGL2RenderingContext);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.2, 2000);
@@ -31,6 +42,13 @@ const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerH
 const lighting = new Lighting(scene, renderer);
 lighting.loadSky('assets/env/overcast_soil_puresky_2k.hdr');
 const postfx = new PostFX(renderer, scene, camera);
+const resize = () => {
+  renderer.setPixelRatio(BASE_PIXEL_RATIO * (fixedScale || quality.scale));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  postfx.setSize(size.x, size.y);
+};
+resize();
 const cornerFlags = new CornerFlags(scene);
 const fans = new Fans(scene);
 
@@ -374,11 +392,17 @@ window.addEventListener('keyup', (e) => {
 
 function toggleLighting() {
   lighting.setNight(!lighting.isNight);
-  postfx.setNight(lighting.isNight);
+  applyLightingToPost();
   const icon = document.getElementById('light-icon');
   const label = document.getElementById('light-label');
   if (icon) icon.textContent = lighting.isNight ? '🌙' : '☁️';
   if (label) label.textContent = lighting.isNight ? 'Noc (Jupitery)' : 'Dzień';
+}
+
+function applyLightingToPost() {
+  postfx.setBeams(lighting.beams);
+  postfx.haze = lighting.haze;
+  postfx.bloom = lighting.bloom;
 }
 
 function toggleFans() {
@@ -405,6 +429,8 @@ function toggleMode() {
 
 // Haki dla zrzutów (tools/shot.mjs) i testu fizyki (tools/test_physics.mjs) — tylko w trybie dev
 if (import.meta.env.DEV) {
+  (window as any).__scene = scene;
+  (window as any).__renderer = renderer;
   (window as any).__toggleLighting = toggleLighting;
   (window as any).__setViewpoint = setViewpoint;
   (window as any).__toggleMode = toggleMode;
@@ -450,6 +476,15 @@ if (import.meta.env.DEV) {
     };
     requestAnimationFrame(tick);
   });
+  // Czas GPU (median i p95 z `frames` klatek, EXT_disjoint_timer_query_webgl2) — tools/perf.mjs
+  (window as any).__gpu = async (frames = 120) => {
+    const s = await gpuTimer.measure(frames);
+    if (!s) return null;
+    s.sort((a, b) => a - b);
+    return { median: s[Math.floor(s.length / 2)], p95: s[Math.floor(s.length * 0.95)] };
+  };
+  (window as any).__quality = () => ({ step: quality.step, scale: fixedScale || quality.scale,
+    buffer: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray() });
   (window as any).__getPlayerState = () => ({
     pos: [camera.position.x, camera.position.y, camera.position.z],
     onFloor: playerOnFloor,
@@ -531,8 +566,8 @@ loader.load(
     world.build(model, COLLIDER_LAYER);
     octreeReady = true;
 
-    loadTrees();
-    void loadSurroundings();
+    // Po drzewach i otoczeniu: rozgrzewka shaderów nocnych w tle (pierwsze [L] bez przycięcia)
+    void Promise.all([loadTrees(), loadSurroundings()]).then(() => lighting.warmup(camera, postfx.sceneTarget));
 
     // Gotowe
     if (fillBar) fillBar.style.width = '100%';
@@ -541,6 +576,7 @@ loader.load(
     setTimeout(() => {
       loadingOverlay?.classList.add('hidden');
       if (hud) hud.hidden = false;
+      measureQuality = true;
       setViewpoint(0); // Start na środku murawy
     }, 400);
   },
@@ -559,25 +595,24 @@ loader.load(
 
 // Drzewa EZ-Tree (tools/generate_trees.mjs) w osobnym pliku, doczytywane po stadionie: spacer startuje
 // bez czekania na nie. Kolizje z pniami daje niewidoczna siatka Drzewa_Pnie_Kolizje w modelu stadionu.
-function loadTrees() {
-  loader.load('assets/drzewa.glb', (gltf) => {
-    gltf.scene.traverse((child) => {
-      const mesh = child as THREE.Mesh;
-      if (mesh.isMesh) {
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        // Liście z progiem alfy 0.5 znikały z odległości (mipmapy uśredniają alfę poniżej progu):
-        // niższy próg i alpha-to-coverage na MSAA render targetu (src/postfx.ts)
-        const mat = mesh.material as THREE.MeshStandardMaterial;
-        if (mat.alphaTest > 0) {
-          mat.alphaTest = 0.15;
-          mat.alphaToCoverage = true;
-        }
+async function loadTrees() {
+  const gltf = await loader.loadAsync('assets/drzewa.glb');
+  gltf.scene.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (mesh.isMesh) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      // Liście z progiem alfy 0.5 znikały z odległości (mipmapy uśredniają alfę poniżej progu):
+      // niższy próg i alpha-to-coverage na MSAA render targetu (src/postfx.ts)
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      if (mat.alphaTest > 0) {
+        mat.alphaTest = 0.15;
+        mat.alphaToCoverage = true;
       }
-    });
-    scene.add(gltf.scene);
-    lighting.refreshShadows();
+    }
   });
+  scene.add(gltf.scene);
+  lighting.refreshShadows();
 }
 
 // Otoczenie w stanie z 2012 r. (tools/build_okolica.py): budynki z OSM, estakada al. Włókniarzy, grunt
@@ -611,7 +646,10 @@ async function loadSurroundings() {
 // --- PĘTLA RENDEROWANIA ---
 function animate() {
   requestAnimationFrame(animate);
-  const delta = Math.min(clock.getDelta(), 0.1);
+  const rawDelta = clock.getDelta();
+  const delta = Math.min(rawDelta, 0.1);
+  // Zmiana rozdzielczości tylko na początku klatki
+  if (measureQuality && !fixedScale && quality.frame(rawDelta * 1000)) resize();
 
   if (controls.isLocked) {
     if (isFlyMode) {
@@ -637,18 +675,19 @@ function animate() {
     }
   }
 
-  lighting.update(clock.getElapsedTime());
+  lighting.update(clock.getElapsedTime(), delta, camera.position);
   cornerFlags.update(clock.getElapsedTime());
   fans.update(clock.getElapsedTime());
-  postfx.render(delta);
+  gpuTimer.begin();
+  postfx.render();
+  gpuTimer.end();
 }
 
 // Obsługa zmiany rozmiaru okna
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  postfx.setSize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
+  resize();
 });
 
 animate();

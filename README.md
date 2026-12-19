@@ -90,7 +90,20 @@ Uruchamia Vite i headless Chrome, sprawdza grawitację, wysokość skoku, schodz
 Pochmurne popołudnie (17.09.2011, 16:00): słońce liczone z położenia Łodzi i obrotu osi stadionu (`src/lighting.ts`),
 światło otoczenia z HDRI [Overcast Soil (Pure Sky)](https://polyhaven.com/a/overcast_soil_puresky), Poly Haven, CC0
 (`public/assets/env/`), AO wypalone w Blenderze dla betonu i placu, ziarno i mapowanie tonów (`src/postfx.ts`).
-Noc: jupitery, smugi światła, bloom.
+
+Noc: cztery jupitery jako `SpotLight` ze statycznymi mapami cieni (cień bramki rozchodzi się gwiazdą, daszek i stropy
+tuneli nie przepuszczają światła), odbicie od murawy jako światło otoczenia, świetlówki w tunelach trybuny głównej
+(dwa światła punktowe przypinane do lamp najbliższych kamery). Poświata głowic i smugi w powietrzu to rozpraszanie
+liczone analitycznie w przejściu „finish” (`src/postfx.ts`), bez sprite'ów i stożków; do tego bloom z piramidy.
+
+Render: scena do jednego celu MSAA 4× R11G11B10F z głębią, potem jedno pełnoekranowe przejście na ekran. Światła
+niepotrzebne w danej porze są ukryte (nie wchodzą do shaderów); warianty nocne kompilowane w tle po wczytaniu.
+Rozdzielczość dopasowuje się do 60 FPS (`src/quality.ts`, skala 1…0,58; `?scale=0.75` ustala ją na stałe).
+
+```bash
+npm run perf            # czas GPU (Vulkan, timer query) i draw calle w 4 ujęciach, dzień i noc; zrzuty w .shots/
+npm run test:quality    # adaptacyjna rozdzielczość bez GPU
+```
 
 ## 🛠️ Rekonstrukcja w Blenderze (CLI)
 
@@ -118,4 +131,4 @@ Pomocnicze:
 - `npm run trees:build`: drzewa generowane przez [EZ-Tree](https://github.com/dgreenheck/ez-tree) (MIT; kora z Poly Haven i TextureCan, CC0) w headless Chrome (`tools/generate_trees.mjs`, odmiany w `tools/trees/generate.js`): brzoza, topola, jesion, dąb na pozycjach z ortofotomapy, instancje w `public/assets/drzewa.glb`. Pnie do kolizji są w modelu stadionu (`Drzewa_Pnie_Kolizje`, niewidoczne).
 - `blender stadion_lks_pelny.blend --python tools/add_ortho_reference.py`: ortofotomapa jako podkład 1:1 do modelowania „po śladzie”.
 
-Do aplikacji trafiają wyłącznie spakowane w GLB — w `public/assets/textures/` potrzebny jest tylko `floodlight_glow.png` (sprite ładowany przez `src/main.ts`).
+Do aplikacji trafiają wyłącznie spakowane w GLB — w `public/assets/textures/` potrzebny jest tylko `floodlight_glow.png` (poświata latarni ulicznych, `src/lighting.ts`).
