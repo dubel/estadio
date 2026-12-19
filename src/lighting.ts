@@ -1,33 +1,20 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import type { Beam } from './postfx';
+import { AtmosphereSky, Lightning, PRESETS, Rain, type Weather } from './weather';
 
 // Oś długa stadionu jest odchylona od północy geograficznej o 24,92° na zachód (docs/zrodla.md).
 // Układ sceny: x — wschód stadionu, -z — północ stadionu (Y w Blenderze).
 const STADIUM_AXIS_DEG = 24.92;
 const LODZ = { lat: 51.759, lon: 19.457 };
-// Pochmurne popołudnie meczowe: 17.09.2011, 16:00 CEST
-const AFTERNOON = new Date('2011-09-17T14:00:00Z');
-
-const DAY = {
-  fog: 0xaab2b9,
-  fogDensity: 0.0012,          // bloki za torami (500–900 m) przebijają się przez lekką mgiełkę
-  exposure: 0.85,
-  environmentIntensity: 1.0,
-  sunIntensity: 1.1,           // zachmurzenie: słońce rozproszone, cienie miękkie
-  sunColor: 0xfff4e6
-};
+// Pora dnia, słońce, niebo i mgła zależą od pogody: presety w src/weather.ts
 const NIGHT = {
-  background: 0x070b12,
-  fog: 0x070b12,
-  fogDensity: 0.005,
   exposure: 1.0,
   jupiterIntensity: 8000.0,
   // Odbicie od oświetlonej murawy (albedo ok. 0,2) na trybuny i spody daszków: tanie „GI” zamiast odbić
   bounceGround: 0x2c3a1c,
   bounceSky: 0x05070c,
   bounceIntensity: 0.55,
-  haze: 0.0007,                // rozpraszanie w nocnym powietrzu (1/m): poświata głowic i smugi (src/postfx.ts)
   bloom: 1.0
 };
 
@@ -108,8 +95,14 @@ const TUNNEL_LAMP = { intensity: 6.0, distance: 10.0, color: 0xe8f0ff };
 
 export class Lighting {
   isNight = false;
+  weather: Weather = 'pochmurno';
 
-  private readonly sun = new THREE.DirectionalLight(DAY.sunColor, DAY.sunIntensity);
+  private readonly sun = new THREE.DirectionalLight(0xffffff, 1);
+  private sunDate: Date | null = null;
+  private readonly atmosphere = new AtmosphereSky();
+  private readonly rain = new Rain();
+  private readonly lightning = new Lightning();
+  private flash = 0;
   private readonly spots: THREE.SpotLight[] = [];
   private readonly bounce = new THREE.HemisphereLight(NIGHT.bounceSky, NIGHT.bounceGround, NIGHT.bounceIntensity);
   private readonly emissives: TrackedEmissive[] = [];
@@ -127,7 +120,7 @@ export class Lighting {
 
   constructor(private readonly scene: THREE.Scene, private readonly renderer: THREE.WebGLRenderer) {
     renderer.toneMapping = THREE.NeutralToneMapping;   // AgX zbyt mocno odbarwiał pochmurną scenę
-    renderer.toneMappingExposure = DAY.exposure;
+    renderer.toneMappingExposure = PRESETS.pochmurno.day.exposure;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // Scena i światła są statyczne: mapy cieni liczone raz (refreshShadows), nie w każdej klatce
@@ -136,6 +129,7 @@ export class Lighting {
     this.setupSun();
     this.setupJupiters();
     this.setupTunnelLamps();
+    scene.add(this.atmosphere.mesh, this.rain.mesh);
     this.applyDay();
   }
 
@@ -145,7 +139,6 @@ export class Lighting {
       hdr.mapping = THREE.EquirectangularReflectionMapping;
       const pmrem = new THREE.PMREMGenerator(this.renderer);
       this.skyEnvironment = pmrem.fromEquirectangular(hdr).texture;
-      this.scene.environment = this.isNight ? null : this.skyEnvironment;
       pmrem.dispose();
       this.skyTexture = hdr;
       if (!this.isNight) this.applyDay();
@@ -153,11 +146,8 @@ export class Lighting {
   }
 
   private setupSun() {
-    const dir = sunDirection(AFTERNOON);
     const s = this.sun;
-    s.position.copy(dir).multiplyScalar(250);
     s.target.position.set(-10, 0, 0);       // środek ciężaru stadionu z trybuną główną
-    s.position.add(s.target.position);
     s.castShadow = true;
     s.shadow.mapSize.set(4096, 4096);
     s.shadow.camera.near = 50;
@@ -166,8 +156,35 @@ export class Lighting {
     Object.assign(s.shadow.camera, { left: -half, right: half, top: half, bottom: -half });
     s.shadow.bias = -0.0004;
     s.shadow.normalBias = 0.05;
-    s.shadow.radius = 3;
     this.scene.add(s, s.target);
+  }
+
+  /** Słońce na dzień i godzinę presetu (Łódź); niebo atmosfery za nim */
+  private placeSun(date: Date) {
+    if (this.sunDate === date) return;
+    this.sunDate = date;
+    const dir = sunDirection(date);
+    this.sun.position.copy(dir).multiplyScalar(250).add(this.sun.target.position);
+    this.atmosphere.setSun(dir);
+  }
+
+  private get preset() {
+    return PRESETS[this.weather];
+  }
+
+  /** Mokra murawa 0..1 (src/pitch.ts) */
+  get wetness() {
+    return this.preset.wet;
+  }
+
+  setWeather(w: Weather) {
+    this.weather = w;
+    if (this.isNight) this.applyNight(); else this.applyDay();
+  }
+
+  /** IBL nieba w dzień: HDRI pochmurnego nieba albo niebo z modelu atmosfery (upał) */
+  private dayEnvironment() {
+    return this.preset.day.sky === 'atmosfera' ? this.atmosphere.environment(this.renderer) : this.skyEnvironment;
   }
 
   /**
@@ -235,7 +252,7 @@ export class Lighting {
    */
   groundShadowSources(): { direction?: THREE.Vector3; position?: THREE.Vector3; strength: number }[] {
     if (this.isNight) return this.spots.map((s) => ({ position: s.position, strength: 0.28 }));
-    return [{ direction: this.sun.position.clone().sub(this.sun.target.position).normalize(), strength: 0.4 }];
+    return [{ direction: this.sun.position.clone().sub(this.sun.target.position).normalize(), strength: this.preset.day.shadow }];
   }
 
   /** Reflektory dla rozpraszania w powietrzu (src/postfx.ts); pusto w dzień. */
@@ -251,7 +268,7 @@ export class Lighting {
   }
 
   get haze() {
-    return this.isNight ? NIGHT.haze : 0;
+    return this.isNight ? this.preset.night.haze : 0;
   }
 
   get bloom() {
@@ -327,6 +344,22 @@ export class Lighting {
   }
 
   update(time: number, dt: number, eye: THREE.Vector3) {
+    const p = this.preset;
+    // błyskawice: rozjaśnione niebo i światło otoczenia (nocą odbicie od murawy), krótkie serie
+    const f = this.lightning.update(dt, p.lightning);
+    if (f > 0 || this.flash > 0) {
+      const sc = this.scene;
+      if (this.isNight) {
+        this.bounce.intensity = NIGHT.bounceIntensity + 6 * f;
+        this.bounce.color.setHex(NIGHT.bounceSky).lerp(new THREE.Color(0x9fb0d0), Math.min(1, f));
+        (sc.background as THREE.Color).setHex(p.night.background).lerp(new THREE.Color(0x3a4458), f);
+      } else {
+        sc.environmentIntensity = p.day.environment * (1 + 5 * f);
+        sc.backgroundIntensity = p.day.background * (1 + 6 * f);
+      }
+      this.flash = f;
+    }
+    this.rain.update(dt, eye, p.rain, (this.isNight ? 0.55 : 1) + 2 * f);
     if (!this.isNight) return;
     this.updateInterior(eye, dt);
     const pulse = 0.75 + 0.25 * Math.sin(time * 4.0);
@@ -335,11 +368,19 @@ export class Lighting {
 
   private applyDay() {
     const sc = this.scene;
-    sc.background = this.skyTexture ?? new THREE.Color(DAY.fog);
-    sc.environmentIntensity = DAY.environmentIntensity;
-    sc.backgroundIntensity = 1.0;
-    sc.fog = new THREE.FogExp2(DAY.fog, DAY.fogDensity);
-    this.renderer.toneMappingExposure = DAY.exposure;
+    const d = this.preset.day;
+    this.placeSun(d.date);
+    this.sun.intensity = d.sunIntensity;
+    this.sun.color.setHex(d.sunColor);
+    this.sun.shadow.radius = d.shadowRadius;
+    // tło: HDRI, niebo z modelu atmosfery (kostka w scenie) albo jednolita mgła
+    this.atmosphere.mesh.visible = d.sky === 'atmosfera';
+    sc.background = d.sky === 'hdri' ? (this.skyTexture ?? new THREE.Color(d.fog))
+      : d.sky === 'mgla' ? new THREE.Color(d.fog) : null;
+    sc.environmentIntensity = d.environment;
+    sc.backgroundIntensity = d.background;
+    sc.fog = new THREE.FogExp2(d.fog, d.fogDensity);
+    this.renderer.toneMappingExposure = d.exposure;
     this.showLights(false);
     (this.tubes!.material as THREE.MeshBasicMaterial).color.set(0x9a9ea4);
     this.nightOnly.forEach((o) => (o.visible = false));
@@ -349,8 +390,12 @@ export class Lighting {
 
   private applyNight() {
     const sc = this.scene;
-    sc.background = new THREE.Color(NIGHT.background);
-    sc.fog = new THREE.FogExp2(NIGHT.fog, NIGHT.fogDensity);
+    const n = this.preset.night;
+    this.atmosphere.mesh.visible = false;
+    sc.background = new THREE.Color(n.background);
+    sc.fog = new THREE.FogExp2(n.fog, n.fogDensity);
+    this.bounce.intensity = NIGHT.bounceIntensity;
+    this.bounce.color.setHex(NIGHT.bounceSky);
     this.renderer.toneMappingExposure = NIGHT.exposure;
     this.showLights(true);
     (this.tubes!.material as THREE.MeshBasicMaterial).color.set(TUNNEL_LAMP.color).multiplyScalar(4);
@@ -366,7 +411,7 @@ export class Lighting {
    * (warmup).
    */
   private showLights(night: boolean) {
-    this.scene.environment = night ? null : this.skyEnvironment;
+    this.scene.environment = night ? null : this.dayEnvironment();
     this.sun.visible = !night;
     this.spots.forEach((l) => (l.visible = night));
     this.bounce.visible = night;

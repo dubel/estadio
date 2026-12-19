@@ -70,6 +70,7 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
   - `7` — Bramka Południowa
   - `8` — Tunel pod Trybuną Główną (schody na widownię)
 - **[L]:** Przełączanie oświetlenia Dzień / Noc (włączenie jupiterów).
+- **[O]:** Pogoda: pochmurne popołudnie (17.09, 16:00), upalne bezchmurne popołudnie (20.07, 17:30, niebo z modelu atmosfery, ostre cienie), mgła (nocą świeci w niej światło jupiterów), burza (deszcz, błyskawice, mokra murawa z kałużami w polu bramkowym); każda także nocą.
 - **[P]:** Drużyna ŁKS w strojach z sezonu mistrzowskiego 1997/98: pierwsze naciśnięcie — wybiegnięcie z tunelu harmonijkowego, rząd przy linii środkowej przodem do trybuny głównej, potem rozbiegnięcie na pozycje (4-4-2); drugie — rozgrzewka z piłkami (pary podające, żonglerka, ćwiczenia, dośrodkowania do bramkarza); trzecie — drużyna schodzi.
 - **[K]:** Tryb Kibice: flagi kibiców na siatce Galery (KOZINY, FORZA ŁKS, BAŁUTY, TEOFILÓW…, z meczu z Cracovią 5.03.2012).
 - **[V]:** Przełączanie trybu: Spacer (widok FPV z kolizjami, grawitacją i wchodzeniem po stopniach do 48 cm) / Dron (lot swobodny).
@@ -91,6 +92,12 @@ Uruchamia Vite i headless Chrome, sprawdza grawitację, wysokość skoku, schodz
 Pochmurne popołudnie (17.09.2011, 16:00): słońce liczone z położenia Łodzi i obrotu osi stadionu (`src/lighting.ts`),
 światło otoczenia z HDRI [Overcast Soil (Pure Sky)](https://polyhaven.com/a/overcast_soil_puresky), Poly Haven, CC0
 (`public/assets/env/`), AO wypalone w Blenderze dla betonu i placu, ziarno i mapowanie tonów (`src/postfx.ts`).
+
+Pogoda (`src/weather.ts`, [O]): presety dnia i nocy (data i położenie słońca, ostrość cieni, IBL, mgła, rozpraszanie
+światła jupiterów), deszcz jako odcinki zawijane wokół kamery w shaderze (pod daszkiem sucho), błyskawice rozjaśniające
+niebo i światło otoczenia. Murawa boiska jest liczona w shaderze (`src/pitch.ts`): kolor z palety, struktura źdźbeł
+z luminancji Grass001 w dwóch skalach, pasy koszenia zależne od kierunku patrzenia, wydeptane pole bramkowe z prześwitami
+błota, przerzedzone okolice punktów karnych i środka, mokra murawa w deszczu.
 
 Noc: cztery jupitery jako `SpotLight` ze statycznymi mapami cieni (cień bramki rozchodzi się gwiazdą, daszek i stropy
 tuneli nie przepuszczają światła), odbicie od murawy jako światło otoczenia, świetlówki w tunelach trybuny głównej
@@ -123,7 +130,8 @@ Prywatny wariant z modelem z gry (`PLAYER_MODEL=cr tools/players/build.sh`) jest
 z `?sv` po podaniu hasła ładuje go zamiast Man Playera.
 
 ```bash
-node tools/team_shots.mjs   # zrzuty drużyny w kolejnych fazach i czas GPU (dzień, noc)
+node tools/team_shots.mjs     # zrzuty drużyny w kolejnych fazach i czas GPU (dzień, noc)
+node tools/weather_shots.mjs  # każda pogoda w dzień i w nocy z kilku ujęć i czas GPU
 ```
 
 ## 🛠️ Rekonstrukcja w Blenderze (CLI)

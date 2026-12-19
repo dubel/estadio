@@ -12,6 +12,8 @@ import { loadPrivateAsset } from './private';
 import { GpuTimer } from './gpuTimer';
 import { AdaptiveScale } from './quality';
 import { Team } from './team';
+import { Pitch } from './pitch';
+import { WEATHERS, WEATHER_LABEL, type Weather } from './weather';
 
 // --- STAN APLIKACJI ---
 let isFlyMode = false;
@@ -368,6 +370,7 @@ window.addEventListener('keydown', (e) => {
     case 'KeyV': toggleMode(); break;
     case 'KeyK': toggleFans(); break;
     case 'KeyP': void toggleTeam(); break;
+    case 'KeyO': cycleWeather(); break;
     case 'Digit1': setViewpoint(0); break;
     case 'Digit2': setViewpoint(1); break;
     case 'Digit3': setViewpoint(2); break;
@@ -399,6 +402,21 @@ function toggleLighting() {
   const label = document.getElementById('light-label');
   if (icon) icon.textContent = lighting.isNight ? '🌙' : '☁️';
   if (label) label.textContent = lighting.isNight ? 'Noc (Jupitery)' : 'Dzień';
+}
+
+let pitch: Pitch | null = null;
+
+/** Pogoda [O]: pochmurno → upał → mgła → burza (src/weather.ts), osobno od dnia i nocy [L] */
+function setWeather(w: Weather) {
+  lighting.setWeather(w);
+  pitch?.setWetness(lighting.wetness);
+  applyLightingToPost();
+  const label = document.getElementById('weather-label');
+  if (label) label.textContent = `Pogoda: ${WEATHER_LABEL[w]}`;
+}
+
+function cycleWeather() {
+  setWeather(WEATHERS[(WEATHERS.indexOf(lighting.weather) + 1) % WEATHERS.length]);
 }
 
 function applyLightingToPost() {
@@ -445,6 +463,8 @@ if (import.meta.env.DEV) {
   (window as any).__toggleMode = toggleMode;
   (window as any).__toggleFans = toggleFans;
   (window as any).__toggleTeam = toggleTeam;
+  (window as any).__setWeather = setWeather;
+  (window as any).__isNight = () => lighting.isNight;
   (window as any).__team = () => team;
   (window as any).__setCam = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {
     camera.position.set(x, y, z);
@@ -509,6 +529,7 @@ document.getElementById('btn-light')?.addEventListener('click', toggleLighting);
 document.getElementById('btn-mode')?.addEventListener('click', toggleMode);
 document.getElementById('btn-fans')?.addEventListener('click', toggleFans);
 document.getElementById('btn-team')?.addEventListener('click', () => void toggleTeam());
+document.getElementById('btn-weather')?.addEventListener('click', cycleWeather);
 document.querySelectorAll('.vp-btn').forEach(btn => {
   btn.addEventListener('click', (e) => {
     const target = e.currentTarget as HTMLElement;
@@ -565,6 +586,8 @@ loader.load(
       }
     });
     lighting.trackModel(model);
+    pitch = new Pitch(model, renderer);
+    pitch.setWetness(lighting.wetness);
     scene.add(model);
     lighting.refreshShadows();
     model.updateMatrixWorld(true);
