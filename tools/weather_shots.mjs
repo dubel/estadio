@@ -16,13 +16,13 @@ await p.goto('http://localhost:3937/?scale=1', { waitUntil: 'networkidle0', time
 await p.waitForFunction(() => window.__getPlayerState?.().octreeReady, { timeout: 180000 });
 await new Promise((r) => setTimeout(r, 3000));
 await p.evaluate(() => { document.getElementById('hud').style.display = 'none'; });
-const views = { murawa: [0, 1.8, 0, -60, 8, 0], bramka: [-8, 1.7, 36, 2, 0, 50], korona: [-81, 20.3, 1.64, 0, 4, 1.64] };
+const views = { murawa: [0, 1.8, 0, -60, 8, 0], bramka: [-8, 1.7, 36, 2, 0, 50], nisko: [-2.5, 0.4, 44.5, 1, 0, 49], korona: [-81, 20.3, 1.64, 0, 4, 1.64] };
 for (const w of only ?? ['pochmurno', 'upal', 'mgla', 'burza']) {
   for (const night of [false, true]) {
     await p.evaluate((w, n) => { window.__setWeather(w); if (window.__isNight?.() !== n) window.__toggleLighting(); }, w, night);
     await new Promise((r) => setTimeout(r, 1500));
     for (const [name, cam] of Object.entries(views)) {
-      if (night && name === 'bramka') continue;
+      if (night && (name === 'bramka' || name === 'nisko')) continue;
       await p.evaluate((c) => window.__setCam(...c), cam);
       await new Promise((r) => setTimeout(r, 400));
       await p.screenshot({ path: `.shots/pogoda_${w}_${night ? 'noc' : 'dzien'}_${name}.png` });

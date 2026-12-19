@@ -101,7 +101,7 @@ export class Lighting {
   private sunDate: Date | null = null;
   private readonly atmosphere = new AtmosphereSky();
   private readonly rain = new Rain();
-  private readonly lightning = new Lightning();
+  readonly lightning = new Lightning();
   private flash = 0;
   private readonly spots: THREE.SpotLight[] = [];
   private readonly bounce = new THREE.HemisphereLight(NIGHT.bounceSky, NIGHT.bounceGround, NIGHT.bounceIntensity);
@@ -170,6 +170,11 @@ export class Lighting {
 
   private get preset() {
     return PRESETS[this.weather];
+  }
+
+  /** Natężenie deszczu 0..1 (src/ambience.ts) */
+  get rainAmount() {
+    return this.preset.rain;
   }
 
   /** Mokra murawa 0..1 (src/pitch.ts) */

@@ -13,6 +13,7 @@ import { GpuTimer } from './gpuTimer';
 import { AdaptiveScale } from './quality';
 import { Team } from './team';
 import { Pitch } from './pitch';
+import { Ambience } from './ambience';
 import { WEATHERS, WEATHER_LABEL, type Weather } from './weather';
 
 // --- STAN APLIKACJI ---
@@ -371,6 +372,7 @@ window.addEventListener('keydown', (e) => {
     case 'KeyK': toggleFans(); break;
     case 'KeyP': void toggleTeam(); break;
     case 'KeyO': cycleWeather(); break;
+    case 'KeyM': ambience.setMuted(!ambience.muted); break;
     case 'Digit1': setViewpoint(0); break;
     case 'Digit2': setViewpoint(1); break;
     case 'Digit3': setViewpoint(2); break;
@@ -405,6 +407,9 @@ function toggleLighting() {
 }
 
 let pitch: Pitch | null = null;
+// Dźwięk deszczu i grzmotów (src/ambience.ts), [M] wycisza
+const ambience = new Ambience();
+lighting.lightning.onStrike = (d) => ambience.strike(d);
 
 /** Pogoda [O]: pochmurno → upał → mgła → burza (src/weather.ts), osobno od dnia i nocy [L] */
 function setWeather(w: Weather) {
@@ -465,6 +470,7 @@ if (import.meta.env.DEV) {
   (window as any).__toggleTeam = toggleTeam;
   (window as any).__setWeather = setWeather;
   (window as any).__isNight = () => lighting.isNight;
+  (window as any).__ambience = () => ambience;
   (window as any).__team = () => team;
   (window as any).__setCam = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {
     camera.position.set(x, y, z);
@@ -713,6 +719,11 @@ function animate() {
   }
 
   lighting.update(clock.getElapsedTime(), delta, camera.position);
+  // pod dachem: hala i tunele trybuny głównej (za czołem sektora dolnego, poniżej płyty sektora górnego)
+  const c = camera.position;
+  const indoor = c.x < -57 && c.y < 12 && Math.abs(c.z + 3) < 66 ? 1 : c.x < -44.5 && c.y < 5.5 ? 0.4 : 0;
+  ambience.update(lighting.rainAmount, indoor);
+  pitch?.update(camera.position, quality.step < 2);   // (źdźbła wyłączone, gdy rozdzielczość zeszła o dwa kroki)
   cornerFlags.update(clock.getElapsedTime());
   fans.update(clock.getElapsedTime());
   team.update(delta);

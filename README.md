@@ -71,6 +71,7 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
   - `8` — Tunel pod Trybuną Główną (schody na widownię)
 - **[L]:** Przełączanie oświetlenia Dzień / Noc (włączenie jupiterów).
 - **[O]:** Pogoda: pochmurne popołudnie (17.09, 16:00), upalne bezchmurne popołudnie (20.07, 17:30, niebo z modelu atmosfery, ostre cienie), mgła (nocą świeci w niej światło jupiterów), burza (deszcz, błyskawice, mokra murawa z kałużami w polu bramkowym); każda także nocą.
+- **[M]:** Dźwięk pogody wł./wył. (deszcz, grzmoty; startuje po pierwszym kliknięciu lub klawiszu).
 - **[P]:** Drużyna ŁKS w strojach z sezonu mistrzowskiego 1997/98: pierwsze naciśnięcie — wybiegnięcie z tunelu harmonijkowego, rząd przy linii środkowej przodem do trybuny głównej, potem rozbiegnięcie na pozycje (4-4-2); drugie — rozgrzewka z piłkami (pary podające, żonglerka, ćwiczenia, dośrodkowania do bramkarza); trzecie — drużyna schodzi.
 - **[K]:** Tryb Kibice: flagi kibiców na siatce Galery (KOZINY, FORZA ŁKS, BAŁUTY, TEOFILÓW…, z meczu z Cracovią 5.03.2012).
 - **[V]:** Przełączanie trybu: Spacer (widok FPV z kolizjami, grawitacją i wchodzeniem po stopniach do 48 cm) / Dron (lot swobodny).
@@ -95,9 +96,13 @@ Pochmurne popołudnie (17.09.2011, 16:00): słońce liczone z położenia Łodzi
 
 Pogoda (`src/weather.ts`, [O]): presety dnia i nocy (data i położenie słońca, ostrość cieni, IBL, mgła, rozpraszanie
 światła jupiterów), deszcz jako odcinki zawijane wokół kamery w shaderze (pod daszkiem sucho), błyskawice rozjaśniające
-niebo i światło otoczenia. Murawa boiska jest liczona w shaderze (`src/pitch.ts`): kolor z palety, struktura źdźbeł
-z luminancji Grass001 w dwóch skalach, pasy koszenia zależne od kierunku patrzenia, wydeptane pole bramkowe z prześwitami
-błota, przerzedzone okolice punktów karnych i środka, mokra murawa w deszczu.
+niebo i światło otoczenia. Dźwięk (`src/ambience.ts`) jest syntetyzowany w WebAudio bez nagrań: deszcz z trzech
+warstw (szum, krople, daleki deszcz), przytłumiony w hali i tunelach, grzmoty po błyskawicach z opóźnieniem zależnym od
+odległości uderzenia (343 m/s), bliskie z trzaskiem. Murawa boiska jest liczona w shaderze (`src/pitch.ts`): kolor
+z palety, struktura z luminancji Grass001 w dwóch skalach, pasy koszenia zależne od kierunku patrzenia, wydeptane pole
+bramkowe z prześwitami błota, przerzedzone okolice punktów karnych i środka, mokra murawa w deszczu. Z bliska (kamera
+nisko, do ok. 6,5 m) źdźbła z 6 oświetlanych warstw nad murawą (pochylone w kierunku koszenia, białe na liniach); ok.
+1,2 ms GPU na Radeonie 860M, wyłączane, gdy adaptacyjna rozdzielczość zejdzie o dwa kroki.
 
 Noc: cztery jupitery jako `SpotLight` ze statycznymi mapami cieni (cień bramki rozchodzi się gwiazdą, daszek i stropy
 tuneli nie przepuszczają światła), odbicie od murawy jako światło otoczenia, świetlówki w tunelach trybuny głównej

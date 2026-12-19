@@ -184,11 +184,15 @@ export class Rain {
   }
 }
 
-/** Błyskawice: co 5–14 s seria 2–3 krótkich błysków; zwraca jasność błysku 0..1 */
+/**
+ * Błyskawice: co 5–14 s seria 2–3 krótkich błysków; zwraca jasność błysku 0..1 (bliższe jaśniejsze).
+ * `onStrike(odległość m)` przy każdym uderzeniu — grzmot (src/ambience.ts).
+ */
 export class Lightning {
   private next = 4 + Math.random() * 6;
   private t = -1;
   private pulses: [number, number][] = [];
+  onStrike: ((distance: number) => void) | null = null;
 
   update(dt: number, on: boolean): number {
     if (!on) { this.t = -1; return 0; }
@@ -197,7 +201,10 @@ export class Lightning {
       this.t = 0;
       this.next = 5 + Math.random() * 9;
       const n = 2 + Math.floor(Math.random() * 2);
-      this.pulses = Array.from({ length: n }, (_, i) => [i * (0.07 + Math.random() * 0.09), 0.6 + Math.random() * 0.4]);
+      const distance = 500 + Math.random() * Math.random() * 6000;       // częściej daleko
+      const k = 0.45 + 0.55 * Math.max(0, 1 - distance / 5000);
+      this.pulses = Array.from({ length: n }, (_, i) => [i * (0.07 + Math.random() * 0.09), k * (0.6 + Math.random() * 0.4)]);
+      this.onStrike?.(distance);
     }
     if (this.t < 0) return 0;
     this.t += dt;
