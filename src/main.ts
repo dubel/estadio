@@ -15,6 +15,7 @@ import { Team } from './team';
 import { Match, type Fixture } from './match';
 import { Pitch } from './pitch';
 import { Ambience } from './ambience';
+import { Sfx } from './sfx';
 import { WEATHERS, WEATHER_LABEL, type Weather } from './weather';
 
 // --- STAN APLIKACJI ---
@@ -330,6 +331,18 @@ canvas.addEventListener('click', () => {
   }
 });
 
+// Mecz z pierwszej osoby (src/match.ts, src/fp.ts): mysz obraca spojrzenie zawodnika, przyciski to strzał i podanie
+document.addEventListener('mousemove', (e) => {
+  if (controls.isLocked && match.firstPerson) match.fp.look(e.movementX, e.movementY);
+});
+document.addEventListener('mousedown', (e) => {
+  if (controls.isLocked && match.firstPerson) match.fp.button(e.button, true);
+});
+document.addEventListener('mouseup', (e) => {
+  if (match.firstPerson) match.fp.button(e.button, false);
+});
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
 controls.addEventListener('lock', () => {
   const reticle = document.getElementById('reticle');
   if (reticle) reticle.hidden = false;
@@ -359,6 +372,10 @@ function releaseKeys() {
 window.addEventListener('blur', releaseKeys);
 
 window.addEventListener('keydown', (e) => {
+  if (match.firstPerson && !e.repeat) {
+    if (e.code === 'KeyE' || e.code === 'KeyQ' || e.code === 'Space') match.fp.key(e.code);
+    if (e.code === 'Enter') match.skip();
+  }
   switch (e.code) {
     case 'KeyW': keys.forward = true; break;
     case 'KeyS': keys.backward = true; break;
@@ -476,13 +493,22 @@ async function startMatch(fixture: Fixture) {
   const label = document.getElementById('play-label');
   if (label) label.textContent = 'Zakończ mecz';
   document.getElementById('btn-play')?.classList.add('active');
-  setViewpoint(0);                     // (środek murawy: widać wybiegnięcie i ustawienie)
-  camera.lookAt(-30, 2, 0);
+  // widok z oczu nr 10 ŁKS od ustawienia w tunelu (src/fp.ts); kursor przechwycony w geście kliknięcia
+  controls.enabled = false;
+  if (!controls.isLocked) controls.lock();
   await match.start(fixture);
 }
 
 function endMatch() {
+  // spacer dalej z miejsca, w którym stał zawodnik
+  const at = camera.position.clone();
   match.stop();
+  controls.enabled = true;
+  camera.rotation.set(0, camera.rotation.y, 0, 'YXZ');
+  camera.position.set(at.x, Math.max(at.y, 1.65), at.z);
+  playerCollider.start.set(at.x, camera.position.y - 1.30, at.z);
+  playerCollider.end.set(at.x, camera.position.y - 0.25, at.z);
+  playerVelocity.set(0, 0, 0);
   const label = document.getElementById('play-label');
   if (label) label.textContent = 'Graj!';
   document.getElementById('btn-play')?.classList.remove('active');
@@ -601,7 +627,7 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // Drużyna ŁKS 1997/98 (src/team.ts): model i klipy doczytywane przy pierwszym [P]
 const team = new Team(scene, lighting, loader);
 // Mecze („Graj!”, src/match.ts): na razie derby z Widzewem
-const match = new Match(scene, lighting, loader);
+const match = new Match(scene, lighting, loader, camera, new Sfx(ambience), keys);
 const fillBar = document.getElementById('progress-fill');
 const statusText = document.getElementById('loading-status');
 const loadingOverlay = document.getElementById('loading');
@@ -747,7 +773,9 @@ function animate() {
   // Zmiana rozdzielczości tylko na początku klatki
   if (measureQuality && !fixedScale && quality.frame(rawDelta * 1000)) resize();
 
-  if (controls.isLocked) {
+  if (match.firstPerson) {
+    // (kamerę prowadzi mecz)
+  } else if (controls.isLocked) {
     if (isFlyMode) {
       const flySpeed = keys.sprint ? 40.0 : 16.0;
       const fwd = new THREE.Vector3();

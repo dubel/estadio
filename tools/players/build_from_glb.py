@@ -24,7 +24,11 @@ sys.path.append(HERE)
 from kit_textures import KIT_HALF, KIT_Z0, KIT_Z1, KITS, NECK  # noqa: E402
 
 KIT_HW = 0.17                       # pół klatki, dla którego narysowano wzór
-IN_PLACE = {"MediumRun", "JogForward", "Dribble"}
+# biegi w miejscu (prędkość do pilkarze.json, ruch korzenia w grze); jednorazowe z przesunięciem (strzał w biegu,
+# wślizg, upadki, parady, wyrzut z autu) też w miejscu: korzeń przesuwa gra
+IN_PLACE = {"MediumRun", "JogForward", "Dribble", "Walk", "Sprint", "StrafeL", "StrafeR", "JogBack",
+            "ShotRun", "SlideTackle", "FallTackle", "Trip", "ShotPower", "ThrowIn", "GkDropKick",
+            "GkDiveLeft", "GkDiveRight", "GkCatchLow"}
 
 # kości Mixamo → Character Creator i ValveBiped (nazwy bez prefiksów i sufiksów numerów z glTF)
 MAP_CC = {"Hips": "Hip", "Spine": "Waist", "Spine1": "Spine01", "Spine2": "Spine02", "Neck": "NeckTwist01", "Head": "Head"}

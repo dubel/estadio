@@ -10,7 +10,22 @@
  ],
  "speeds": {
   "Dribble": 2.856,
+  "FallTackle": 1.512,
+  "GkCatchLow": 0.595,
+  "GkDiveLeft": 0.885,
+  "GkDiveRight": 0.95,
+  "GkDropKick": 0.912,
+  "JogBack": 2.437,
   "JogForward": 2.647,
-  "MediumRun": 4.783
+  "MediumRun": 4.783,
+  "ShotPower": 2.14,
+  "ShotRun": 2.456,
+  "SlideTackle": 2.679,
+  "Sprint": 5.782,
+  "StrafeL": 3.082,
+  "StrafeR": 2.456,
+  "ThrowIn": 1.222,
+  "Trip": 2.738,
+  "Walk": 1.708
  }
 }

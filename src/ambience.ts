@@ -152,6 +152,11 @@ export class Ambience {
     [0.95, 0.75, 0.35, 0.1].forEach((near, i) => setTimeout(() => this.thunders.push([near, thunder(ctx, near)]), 400 + i * 700));
   }
 
+  /** wspólny kontekst i wyjście dla efektów meczu (src/sfx.ts); null przed pierwszym gestem */
+  get audio(): { ctx: AudioContext; out: AudioNode } | null {
+    return this.ctx ? { ctx: this.ctx, out: this.master } : null;
+  }
+
   setMuted(m: boolean) {
     this.muted = m;
     if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.1);

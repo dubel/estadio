@@ -3,6 +3,7 @@ import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Lighting } from './lighting';
 import { loadPrivateAsset } from './private';
+import { Ball, BALL_R, makeBall } from './ball';
 
 /**
  * Drużyna ŁKS w strojach z sezonu 1997/98 (tools/players/: model z klipami Mixamo, koszulki z numerami).
@@ -56,15 +57,22 @@ const TUNNEL_DOOR = new THREE.Vector3(-50.3, 0, 0);
 const TUNNEL_MOUTH = new THREE.Vector3(-43.6, 0, 0);
 const LINEUP_X = -4;
 // 4-4-2 w południowej połowie (ŁKS broni bramki z = +52,5, patrzy na północ, czyli w −z; prawa strona to +x)
-const FORMATION: [number, number][] = [
+export const FORMATION: [number, number][] = [
   [0, 50.4],                                          // bramkarz
   [24, 36], [8, 38.5], [-8, 38.5], [-24, 36],         // obrona
   [26, 19], [9, 21.5], [-9, 21.5], [-26, 19],         // pomoc
-  [5, 7], [-3, 1.8]                                    // atak (przy kole środkowym)
+  [6, 6], [-6, 5]                                      // atak
 ];
+/** rozpoczęcie: napastnicy przy piłce (rozpoczynający, nr 10 przy niej) albo poza kołem środkowym */
+function kickoffSpot(i: number, kickoff: boolean): [number, number] {
+  if (i < 9) return FORMATION[i];
+  if (kickoff) return i === 9 ? [0.05, 0.6] : [-2.6, 0.5];
+  return [i === 9 ? 7 : -7, 10.5];
+}
+/** tunel: kolumna od wylotu w głąb, co 0,62 m (11 zawodników mieści się do drzwi) */
+const TUNNEL_STEP = 0.62;
 const NORTH = Math.PI;              // yaw patrzenia w −z (model patrzy w +z przy yaw 0)
 const WEST = -Math.PI / 2;
-const BALL_R = 0.11;
 const HAIR_TINTS = [0xffffff, 0x8a7a6a, 0x4a3c30, 0xb8a080, 0x2a2420];
 
 type Mode = 'off' | 'walkout' | 'warmup' | 'match';
@@ -74,107 +82,35 @@ const SOUTH = 0;                    // yaw patrzenia w +z
 const yawTo = (from: THREE.Vector3, to: THREE.Vector3) => Math.atan2(to.x - from.x, to.z - from.z);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** Piłka z 32 łat (12 czarnych pięciokątów, 20 białych sześciokątów): łata = najbliższy z 32 kierunków, w shaderze. */
-function ballMaterial(): THREE.MeshStandardMaterial {
-  const ico = new THREE.IcosahedronGeometry(1, 0);
-  const p = ico.attributes.position;
-  const pent: THREE.Vector3[] = [];
-  for (let i = 0; i < p.count; i++) {
-    const v = new THREE.Vector3().fromBufferAttribute(p, i).normalize();
-    if (!pent.some((q) => q.distanceTo(v) < 1e-3)) pent.push(v);
-  }
-  const hex: THREE.Vector3[] = [];
-  for (let i = 0; i < p.count; i += 3) {
-    hex.push(new THREE.Vector3().fromBufferAttribute(p, i).add(new THREE.Vector3().fromBufferAttribute(p, i + 1))
-      .add(new THREE.Vector3().fromBufferAttribute(p, i + 2)).normalize());
-  }
-  const mat = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.45 });
-  mat.onBeforeCompile = (s) => {
-    s.uniforms.pent = { value: pent };
-    s.uniforms.hexa = { value: hex };
-    s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec3 vBallDir;\nvoid main() {')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBallDir = normalize(position);');
-    s.fragmentShader = s.fragmentShader.replace('void main() {',
-      'varying vec3 vBallDir;\nuniform vec3 pent[12];\nuniform vec3 hexa[20];\nvoid main() {')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-      vec3 d = normalize(vBallDir);
-      float dp = -1.0, dh = -1.0;
-      for (int i = 0; i < 12; ++i) dp = max(dp, dot(d, pent[i]));
-      for (int i = 0; i < 20; ++i) dh = max(dh, dot(d, hexa[i]));
-      float seam = 1.0 - 0.55 * (1.0 - smoothstep(0.0, 0.006, abs(dp - dh)));
-      diffuseColor.rgb *= (dp > dh ? 0.05 : 1.0) * seam;`);
-  };
-  mat.customProgramCacheKey = () => 'pilka-32-laty';
-  return mat;
-}
-
-/** Piłka: leży, toczy się, leci łukiem albo jest trzymana (pozycja z funkcji). */
-export class Ball {
-  readonly mesh: THREE.Mesh;
-  private mode: 'rest' | 'roll' | 'fly' | 'hold' | 'free' = 'rest';
-  private from = new THREE.Vector3();
-  private to = new THREE.Vector3();
-  private t = 0;
-  private T = 1;
-  private arc = 0;
-  private holder: (() => THREE.Vector3) | null = null;
-  private readonly prev = new THREE.Vector3();
-
-  constructor(geometry: THREE.BufferGeometry, material: THREE.Material) {
-    this.mesh = new THREE.Mesh(geometry, material);
-    this.mesh.castShadow = false;
-    this.mesh.receiveShadow = true;
-  }
-
-  get position() { return this.mesh.position; }
-
-  rest(p: THREE.Vector3) { this.mode = 'rest'; this.mesh.position.set(p.x, BALL_R, p.z); }
-  /** po ziemi z p do q w czasie T, zwalniając */
-  roll(p: THREE.Vector3, q: THREE.Vector3, T: number) { this.start('roll', p, q, T, 0); }
-  /** łukiem z p do q (pozycje środka), wierzchołek `arc` m nad cięciwą */
-  fly(p: THREE.Vector3, q: THREE.Vector3, T: number, arc: number) { this.start('fly', p, q, T, arc); }
-  hold(at: () => THREE.Vector3) { this.mode = 'hold'; this.holder = at; }
-  /** pozycję ustawia ktoś inny (żonglerka) */
-  free() { this.mode = 'free'; }
-  get arrived() { return (this.mode === 'roll' || this.mode === 'fly') ? this.t >= this.T : true; }
-
-  private start(mode: 'roll' | 'fly', p: THREE.Vector3, q: THREE.Vector3, T: number, arc: number) {
-    this.mode = mode;
-    this.from.copy(p);
-    this.to.copy(q);
-    if (mode === 'roll') { this.from.y = BALL_R; this.to.y = BALL_R; }
-    this.t = 0;
-    this.T = T;
-    this.arc = arc;
-  }
-
-  update(dt: number) {
-    const m = this.mesh;
-    this.prev.copy(m.position);
-    if (this.mode === 'roll' || this.mode === 'fly') {
-      this.t = Math.min(this.T, this.t + dt);
-      const s = this.t / this.T;
-      if (this.mode === 'roll') {
-        const e = 1 - (1 - s) * (1 - s) * 0.6 - s * 0.4 * (1 - s);   // zwalnia, ale dociera
-        m.position.lerpVectors(this.from, this.to, Math.min(1, e));
-      } else {
-        m.position.lerpVectors(this.from, this.to, s);
-        m.position.y += 4 * this.arc * s * (1 - s);
-      }
-    } else if (this.mode === 'hold' && this.holder) {
-      m.position.copy(this.holder());
-    }
-    // toczenie: obrót wokół osi poziomej prostopadłej do ruchu
-    const dx = m.position.x - this.prev.x, dz = m.position.z - this.prev.z;
-    const d = Math.hypot(dx, dz);
-    if (d > 1e-5) m.rotateOnWorldAxis(new THREE.Vector3(dz / d, 0, -dx / d), d / BALL_R);
-  }
-}
-
 interface PlayOpts { loop?: boolean; fade?: number; timeScale?: number; then?: string; offset?: number }
 
-/** Zawodnik: klon modelu, własny mikser, ruch po punktach z animacją biegu dopasowaną do prędkości. */
-class Player {
+/** jednorazowa czynność (kopnięcie, wślizg, reakcja na przepchnięcie): klip, przesunięcie korzenia, chwila kontaktu */
+export interface ActOpts {
+  timeScale?: number;
+  fade?: number;
+  /** prędkość przesuwania korzenia do przodu (m/s; klipy w miejscu z przesunięciem: wślizg, upadek) */
+  travel?: number;
+  /** kierunek przesuwania (yaw); domyślnie przód zawodnika */
+  travelYaw?: number;
+  /** chwila kontaktu w czasie klipu (s) i co wtedy */
+  contact?: number;
+  onContact?: () => void;
+  /** po zakończeniu */
+  then?: () => void;
+  /** przerwać wcześniej (s czasu klipu) */
+  until?: number;
+  /** zacząć od tej chwili klipu (s): pominięty zamach */
+  offset?: number;
+}
+
+type BoneName = 'toeR' | 'toeL' | 'head' | 'handL' | 'handR' | 'armL' | 'armR' | 'foreL' | 'foreR' | 'spine';
+
+/**
+ * Zawodnik: klon modelu, własny mikser. Ruch po punktach (pokazy, wybiegnięcie) albo sterowany prędkością (mecz):
+ * klip lokomocji wybierany z prędkości względem tułowia (chód, trucht, bieg, sprint, krok odstawny, bieg tyłem),
+ * tempo klipu dopasowane do prędkości. Czynności jednorazowe z chwilą kontaktu (kopnięcie) i przesunięciem.
+ */
+export class Player {
   readonly root = new THREE.Group();
   readonly mixer: THREE.AnimationMixer;
   private readonly actions = new Map<string, THREE.AnimationAction>();
@@ -187,7 +123,28 @@ class Player {
   private arrive: (() => void) | null = null;
   private wantYaw: number | null = null;
   yaw = 0;
-  readonly bones: Record<'toeR' | 'toeL' | 'head' | 'handL' | 'handR', THREE.Object3D>;
+  readonly bones: Record<BoneName, THREE.Object3D>;
+  /** prędkość (m/s) w świecie */
+  readonly vel = new THREE.Vector3();
+  /** sterowanie prędkością (mecz) zamiast ruchu po punktach */
+  steering = false;
+  private readonly want = new THREE.Vector3();
+  private faceYaw: number | null = null;
+  /** przyspieszenie (m/s²) przy sterowaniu */
+  accel = 11;
+  /** szybkość obrotu (rad/s) */
+  turnRate = 9;
+  /** spoczynek w meczu */
+  idleClip = 'OffensiveIdle';
+  /** prowadzi piłkę (klip prowadzenia w truchcie) */
+  dribbling = false;
+  private locoPending = '';
+  private locoHold = 0;
+  private act: (ActOpts & { name: string; t: number; dur: number; contacted: boolean }) | null = null;
+  /** odepchnięcie (m/s), wygasa */
+  readonly push = new THREE.Vector3();
+  /** wywoływane po mikserze (ręce w widoku z pierwszej osoby) */
+  post: ((dt: number) => void) | null = null;
 
   constructor(model: THREE.Object3D, clips: THREE.AnimationClip[], private readonly speeds: Record<string, number>) {
     this.root.add(model);
@@ -200,17 +157,23 @@ class Player {
     };
     this.bones = {
       toeR: find(/R_Toe(0|Base)(_\d+)?$/), toeL: find(/L_Toe(0|Base)(_\d+)?$/), head: find(/Head1?(_\d+)?$/),
-      handL: find(/L_Hand(_\d+)?$/), handR: find(/R_Hand(_\d+)?$/)
+      handL: find(/L_Hand(_\d+)?$/), handR: find(/R_Hand(_\d+)?$/),
+      armL: find(/L_Upper_?arm(_\d+)?$/i), armR: find(/R_Upper_?arm(_\d+)?$/i),
+      foreL: find(/L_Forearm(_\d+)?$/i), foreR: find(/R_Forearm(_\d+)?$/i), spine: find(/Spine0?2(_\d+)?$/)
     };
   }
 
   get pos() { return this.root.position; }
   get forward() { return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
   get moving() { return this.path.length > 0; }
+  get busy() { return this.act !== null; }
+  get acting() { return this.act?.name ?? ''; }
 
   duration(name: string) { return this.actions.get(name)?.getClip().duration ?? 1; }
 
   action(name: string) { return this.actions.get(name); }
+
+  has(name: string) { return this.actions.has(name); }
 
   play(name: string, o: PlayOpts = {}) {
     const a = this.actions.get(name);
@@ -233,6 +196,7 @@ class Player {
 
   /** biegiem po punktach; po dotarciu `then` (albo stój w miejscu) */
   moveTo(points: THREE.Vector3[], speed: number, clip: string, then?: () => void) {
+    this.steering = false;
     this.path = points.map((p) => p.clone());
     this.speed = speed;
     this.arrive = then ?? null;
@@ -244,8 +208,53 @@ class Player {
 
   stop() { this.path = []; this.arrive = null; }
 
+  /** mecz: docelowa prędkość (m/s, xz) i kierunek tułowia (null: w stronę ruchu) */
+  steer(v: THREE.Vector3, faceYaw: number | null = null) {
+    if (!this.steering) {
+      this.steering = true;
+      this.path = [];
+      this.arrive = null;
+    }
+    this.want.set(v.x, 0, v.z);
+    this.faceYaw = faceYaw;
+  }
+
+  /** czynność jednorazowa; true, gdy się zaczęła */
+  perform(name: string, o: ActOpts = {}) {
+    if (!this.actions.has(name)) return false;
+    this.steering = true;
+    this.path = [];
+    this.arrive = null;
+    this.act = { ...o, name, t: o.offset ?? 0, dur: Math.min(o.until ?? Infinity, this.duration(name)), contacted: false };
+    this.play(name, { loop: false, timeScale: o.timeScale ?? 1, fade: o.fade ?? 0.12, offset: o.offset });
+    this.onceLeft = -1;
+    this.locoPending = '';
+    return true;
+  }
+
+  /** przerwanie czynności (np. zawodnik przewrócony w trakcie strzału) */
+  cancel() { this.act = null; this.currentName = ''; }
+
+  /** odepchnięcie (m/s) */
+  knock(v: THREE.Vector3) { this.push.add(v); }
+
+  /** widok z pierwszej osoby: głowa (i włosy na niej) zwinięta w punkt, kamera w jej miejscu */
+  hideHead(hidden = true) {
+    this.headHidden = hidden;
+    if (!hidden) {
+      this.bones.head.scale.setScalar(1);
+      if (this.headRestSet) this.bones.head.position.copy(this.headRest);
+    }
+  }
+  private headHidden = false;
+  /** oczy (staw głowy z animacji, przed zwinięciem głowy) */
+  readonly eye = new THREE.Vector3();
+  private readonly headRest = new THREE.Vector3();
+  private headRestSet = false;
+
   update(dt: number) {
-    if (this.path.length) {
+    if (this.steering) this.updateSteer(dt);
+    else if (this.path.length) {
       const target = this.path[0];
       const dx = target.x - this.pos.x, dz = target.z - this.pos.z;
       const dist = Math.hypot(dx, dz);
@@ -255,16 +264,19 @@ class Player {
         this.pos.set(target.x, 0, target.z);
         this.path.shift();
         if (!this.path.length) {
+          this.vel.set(0, 0, 0);
           const cb = this.arrive;
           this.arrive = null;
           if (cb) cb(); else this.play('OffensiveIdle');
         }
       } else {
+        this.vel.set(dx / dist * this.speed, 0, dz / dist * this.speed);
         this.pos.x += dx / dist * step;
         this.pos.z += dz / dist * step;
       }
-    } else if (this.wantYaw !== null) {
-      this.turnTo(this.wantYaw, dt, 4);
+    } else {
+      this.vel.set(0, 0, 0);
+      if (this.wantYaw !== null) this.turnTo(this.wantYaw, dt, 4);
     }
     if (this.onceLeft >= 0) {
       this.onceLeft -= dt;
@@ -272,6 +284,95 @@ class Player {
     }
     this.root.rotation.y = this.yaw;
     this.mixer.update(dt);
+    if (this.headHidden) this.collapseHead();
+    this.post?.(dt);
+  }
+
+  /**
+   * głowa zwinięta w punkt cofnięty za oczy, do wnętrza tułowia: skóra szyi związana częściowo z głową rozciąga się
+   * tam (za kamerę), a nie przed nią; położenie oczu zapamiętane z pozy klipu
+   */
+  private collapseHead() {
+    const h = this.bones.head;
+    if (!this.headRestSet) { this.headRest.copy(h.position); this.headRestSet = true; }
+    h.position.copy(this.headRest);        // (ścieżki klipu mogą nie mieć pozycji głowy)
+    h.scale.setScalar(1);
+    this.root.updateMatrixWorld(true);
+    h.getWorldPosition(this.eye);
+    const parent = h.parent!;
+    const back = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(-0.28);
+    back.y = -0.22;
+    const target = this.eye.clone().add(back);
+    parent.worldToLocal(target);
+    h.position.copy(target);
+    h.scale.setScalar(1e-3);
+  }
+
+  private updateSteer(dt: number) {
+    const a = this.act;
+    if (a) {
+      // czynność: korzeń przesuwany z prędkością klipu (wytraca ją), sterowanie wstrzymane
+      a.t += dt * (a.timeScale ?? 1);
+      const yaw = a.travelYaw ?? this.yaw;
+      const k = Math.max(0, 1 - a.t / a.dur);
+      this.vel.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar((a.travel ?? 0) * Math.min(1, 1.6 * k));
+      if (!a.contacted && a.contact !== undefined && a.t >= a.contact) {
+        a.contacted = true;
+        a.onContact?.();
+      }
+      if (a.t >= a.dur - 0.12) {
+        this.act = null;
+        this.currentName = '';
+        a.then?.();
+      }
+    } else {
+      // przyspieszenie ograniczone, hamowanie mocniejsze
+      const dx = this.want.x - this.vel.x, dz = this.want.z - this.vel.z;
+      const d = Math.hypot(dx, dz);
+      const braking = this.want.lengthSq() < this.vel.lengthSq();
+      const max = this.accel * (braking ? 1.5 : 1) * dt;
+      if (d > max) { this.vel.x += dx / d * max; this.vel.z += dz / d * max; } else { this.vel.x = this.want.x; this.vel.z = this.want.z; }
+      const sp = Math.hypot(this.vel.x, this.vel.z);
+      if (this.faceYaw !== null) this.turnTo(this.faceYaw, dt, this.turnRate);
+      else if (sp > 0.4) this.turnTo(Math.atan2(this.vel.x, this.vel.z), dt, this.turnRate);
+      this.locomotion(dt, sp);
+    }
+    this.pos.x += (this.vel.x + this.push.x) * dt;
+    this.pos.z += (this.vel.z + this.push.z) * dt;
+    this.push.multiplyScalar(Math.max(0, 1 - 6 * dt));
+  }
+
+  /** klip ruchu z prędkości względem tułowia; zmiana po 0,1 s (bez migotania na progach) */
+  private locomotion(dt: number, sp: number) {
+    let name = this.idleClip, scale = 1;
+    if (sp > 0.3) {
+      const f = (this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw)) / sp;
+      const r = (-this.vel.x * Math.cos(this.yaw) + this.vel.z * Math.sin(this.yaw)) / sp;
+      if (f < -0.6) name = 'JogBack';
+      else if (Math.abs(r) > 0.75 && sp < 4.5) name = r > 0 ? 'StrafeR' : 'StrafeL';
+      else if (this.dribbling && sp < 4.4) name = 'Dribble';
+      else name = sp < 2.0 ? 'Walk' : sp < 3.7 ? 'JogForward' : sp < 5.4 ? 'MediumRun' : 'Sprint';
+      if (!this.actions.has(name)) name = 'JogForward';
+      scale = THREE.MathUtils.clamp(sp / (this.speeds[name] ?? sp), 0.55, 1.7);
+    }
+    if (name !== this.currentName) {
+      if (name !== this.locoPending) { this.locoPending = name; this.locoHold = 0; }
+      this.locoHold += dt;
+      if (this.locoHold > 0.1 || !this.currentName) {
+        this.play(name, { timeScale: scale, fade: 0.2, offset: this.current ? this.phase() * this.duration(name) : 0 });
+        this.locoPending = '';
+      }
+    } else if (this.current) {
+      this.current.timeScale = scale;
+    }
+  }
+
+  /** faza cyklu bieżącego klipu 0..1 (zmiana kroku bez przeskoku nogi) */
+  private phase() {
+    const c = this.current;
+    if (!c) return 0;
+    const d = c.getClip().duration;
+    return d > 0 ? (c.time % d) / d : 0;
   }
 
   private turnTo(target: number, dt: number, rate: number) {
@@ -280,8 +381,8 @@ class Player {
   }
 
   /** punkt świata kości (po ostatniej aktualizacji miksera) */
-  bone(name: keyof Player['bones'], out = new THREE.Vector3()) {
-    this.root.updateMatrixWorld(true);
+  bone(name: BoneName, out = new THREE.Vector3()) {
+    // (tylko łańcuch rodziców tej kości, nie cały szkielet)
     return this.bones[name].getWorldPosition(out);
   }
 
@@ -291,13 +392,23 @@ class Player {
   }
 }
 
+/** Kontakt w klipie: chwila (s) i miejsce kości względem korzenia zawodnika (x w prawo... jak model: +z przód). */
+export interface Contact { t: number; at: THREE.Vector3 }
+
 /** Czasy kontaktu w klipach (kopnięcie, chwyt), mierzone raz na kopii modelu: gdzie kość rusza się najszybciej. */
-interface Timing { pass: number; juggle: number; catch: number }
+export interface Timing {
+  pass: number; juggle: number; catch: number;
+  /** podanie, strzał w biegu, strzał z miejsca, wybicie bramkarza: stopa przy piłce */
+  kick: Record<'SoccerPass' | 'ShotRun' | 'ShotPower' | 'GkDropKick' | 'SlideTackle', Contact>;
+  header: Contact; throwIn: Contact;
+  /** bramkarz: dłonie najdalej w bok w paradzie (lewej, prawej), chwyt niski */
+  dive: Record<'GkDiveLeft' | 'GkDiveRight' | 'GkCatchLow' | 'GkCatch', Contact>;
+}
 
 function measure(model: THREE.Object3D, clips: THREE.AnimationClip[]): Timing {
   const probe = new Player(cloneSkinned(model), clips, {});
   const step = 1 / 60;
-  /** położenia kości w kolejnych chwilach klipu */
+  /** położenia kości w kolejnych chwilach klipu (względem korzenia) */
   const track = (clip: string, ...bones: (keyof Player['bones'])[]) => {
     const a = probe.action(clip);
     if (!a) return [];
@@ -312,21 +423,57 @@ function measure(model: THREE.Object3D, clips: THREE.AnimationClip[]): Timing {
   };
   const argmax = (xs: { t: number }[], f: (i: number) => number, from = 1) => {
     let best = -Infinity, at = 0;
-    for (let i = from; i < xs.length; i++) { const v = f(i); if (v > best) { best = v; at = xs[i].t; } }
+    for (let i = from; i < xs.length; i++) { const v = f(i); if (v > best) { best = v; at = i; } }
     return at;
   };
-  // podanie: najszybszy ruch prawego palca; żonglerka: najszybciej w górę; chwyt: dłonie najbliżej siebie
-  const pass = track('SoccerPass', 'toeR');
+  /** kontakt: najszybszy ruch którejś z kości (np. obu stóp) */
+  const fastest = (clip: string, bones: (keyof Player['bones'])[], fallback: Contact): Contact => {
+    const tr = track(clip, ...bones);
+    if (tr.length < 3) return fallback;
+    let best = -1, at = fallback;
+    for (let i = 1; i < tr.length; i++) {
+      for (let b = 0; b < bones.length; b++) {
+        const v = tr[i].p[b].distanceTo(tr[i - 1].p[b]);
+        if (v > best && tr[i].t > 0.08) { best = v; at = { t: tr[i].t, at: tr[i].p[b].clone() }; }
+      }
+    }
+    return at;
+  };
+  const foot = (clip: string) => fastest(clip, ['toeR', 'toeL'], { t: 0.4, at: new THREE.Vector3(0.1, 0.1, 0.4) });
+  // żonglerka: najszybciej w górę; chwyt: dłonie najbliżej siebie
   const jug = track('JuggleRightKick', 'toeR');
   const gk = track('GkCatch', 'handL', 'handR');
   // (chwyt: pierwsza chwila, gdy dłonie zejdą się prawie najbliżej — potem bramkarz trzyma piłkę do końca klipu)
   const gap = gk.map((s) => s.p[0].distanceTo(s.p[1]));
   const closest = Math.min(...gap.filter((_, i) => gk[i].t > 0.2));
   const caught = gk.find((s, i) => s.t > 0.2 && gap[i] < closest + 0.03);
+  /** parada: dłonie najdalej od osi */
+  const dive = (clip: string): Contact => {
+    const tr = track(clip, 'handL', 'handR');
+    if (!tr.length) return { t: 0.6, at: new THREE.Vector3(1.6, 0.6, 0) };
+    const mid = (i: number) => tr[i].p[0].clone().add(tr[i].p[1]).multiplyScalar(0.5);
+    const i = argmax(tr, (k) => Math.hypot(mid(k).x, mid(k).z), 0);
+    return { t: tr[i].t, at: mid(i) };
+  };
+  const pass = foot('SoccerPass');
+  const head = track('Header', 'head');
+  const hi = head.length ? argmax(head, (i) => head[i].p[0].distanceTo(head[i - 1].p[0])) : 0;
+  const thr = track('ThrowIn', 'handL', 'handR');
+  const ti = thr.length ? argmax(thr, (i) => thr[i].p[0].distanceTo(thr[i - 1].p[0])) : 0;
   return {
-    pass: Math.max(0.1, argmax(pass, (i) => pass[i].p[0].distanceTo(pass[i - 1].p[0]))),
-    juggle: argmax(jug, (i) => jug[i].p[0].y - jug[i - 1].p[0].y),
-    catch: caught?.t ?? 0.5
+    pass: Math.max(0.1, pass.t),
+    juggle: jug.length ? jug[argmax(jug, (i) => jug[i].p[0].y - jug[i - 1].p[0].y)].t : 0.1,
+    catch: caught?.t ?? 0.5,
+    kick: {
+      SoccerPass: pass, ShotRun: foot('ShotRun'), ShotPower: foot('ShotPower'), GkDropKick: foot('GkDropKick'),
+      SlideTackle: foot('SlideTackle')
+    },
+    header: head.length ? { t: head[hi].t, at: head[hi].p[0].clone() } : { t: 0.5, at: new THREE.Vector3(0, 1.9, 0.2) },
+    throwIn: thr.length ? { t: thr[ti].t, at: thr[ti].p[0].clone().add(thr[ti].p[1]).multiplyScalar(0.5) } : { t: 1, at: new THREE.Vector3(0, 2.2, 0.2) },
+    dive: {
+      GkDiveLeft: dive('GkDiveLeft'), GkDiveRight: dive('GkDiveRight'), GkCatchLow: dive('GkCatchLow'),
+      GkCatch: caught ? { t: caught.t, at: caught.p[0].clone().add(caught.p[1]).multiplyScalar(0.5) } : { t: 0.5, at: new THREE.Vector3(0, 1.2, 0.3) }
+    }
   };
 }
 
@@ -535,36 +682,35 @@ function loadAssets(loader: GLTFLoader): Promise<Assets> {
   return assets;
 }
 
-let ballParts: [THREE.BufferGeometry, THREE.Material] | null = null;
-
-/** piłka meczowa i treningowa (geometria i materiał wspólne) */
-export function makeBall(): Ball {
-  ballParts ??= [new THREE.SphereGeometry(BALL_R, 32, 20), ballMaterial()];
-  return new Ball(...ballParts);
-}
-
 /**
  * Drużyna w stroju `kit` na połowie `side` (1: południowa, broni bramki z = +52,5; −1: północna). Pokaz [P]: ŁKS sam;
  * mecz (src/match.ts): dwie drużyny jednocześnie.
  */
 export class Team {
   mode: Mode = 'off';
-  private players: Player[] = [];
+  private _players: Player[] = [];
   private balls: Ball[] = [];
+  /** piłki spoza drużyny z cieniem w jej puli (piłka meczowa) */
+  readonly tracked: Ball[] = [];
   private shadows = new GroundShadows(110);
   private drills: { update(dt: number): void }[] = [];
   private schedule: { at: number; fn: () => void }[] = [];
   private clock = 0;
   private loading: Promise<void> | null = null;
-  private timing: Timing = { pass: 0.5, juggle: 0.1, catch: 0.5 };
+  private _timing: Timing | null = null;
   private readonly group = new THREE.Group();
 
   constructor(scene: THREE.Scene, private readonly lighting: Lighting, private readonly loader: GLTFLoader,
-    private readonly kit: Kit = 'lks', private readonly side: 1 | -1 = 1) {
+    readonly kit: Kit = 'lks', readonly side: 1 | -1 = 1) {
     this.group.visible = false;
     this.group.add(this.shadows.mesh);
     scene.add(this.group);
   }
+
+  get players(): readonly Player[] { return this._players; }
+  get timing() { return this._timing!; }
+  /** kierunek ataku wzdłuż z (ŁKS z południowej połowy atakuje na północ, w −z) */
+  get attack() { return -this.side; }
 
   get label() {
     return { off: 'Drużyna: nie', walkout: 'Drużyna: wybieg', warmup: 'Drużyna: rozgrzewka', match: 'Drużyna: mecz' }[this.mode];
@@ -586,7 +732,7 @@ export class Team {
   private load() {
     this.loading ??= (async () => {
       const { gltf, meta, files, timing } = await loadAssets(this.loader);
-      this.timing = timing;
+      this._timing = timing;
       const tex = new THREE.TextureLoader();
       const cache = new Map<string, THREE.Texture>();
       const map = (name: string) => {
@@ -622,7 +768,7 @@ export class Team {
         });
         const p = new Player(model, gltf.animations, meta.speeds);
         p.root.visible = false;
-        this.players.push(p);
+        this._players.push(p);
         this.group.add(p.root);
       }
     })();
@@ -630,25 +776,90 @@ export class Team {
   }
 
   /** punkt boiska z układu „naszej” połowy (z > 0) na połowę tej drużyny */
-  private at(x: number, z: number) {
+  at(x: number, z: number) {
     return new THREE.Vector3(x * this.side, 0, z * this.side);
   }
 
-  private get forwardYaw() {
+  get forwardYaw() {
     return this.side > 0 ? NORTH : SOUTH;
   }
 
-  /**
-   * mecz: wybiegnięcie z tunelu kolumną `lane` (m od osi tunelu, opóźnienie `delay`), rząd przy linii środkowej,
-   * potem ustawienie do rozpoczęcia (`kickoff`: napastnicy przy piłce, inaczej poza kołem środkowym)
-   */
-  async enterMatch(lane: number, delay: number, kickoff: boolean) {
+  /** mecz: zawodnicy ustawieni w tunelu kolumną `lane` (m od osi tunelu), przodem do wylotu */
+  async lineUpInTunnel(lane: number) {
     await this.load();
     this.mode = 'match';
     this.drills = [];
     this.schedule = [];
+    this.balls.forEach((b) => (b.mesh.visible = false));
     this.group.visible = true;
-    this.walkout(lane, delay, kickoff);
+    this._players.forEach((p, i) => {
+      p.root.visible = true;
+      p.stop();
+      p.steering = false;
+      p.cancel();
+      p.vel.set(0, 0, 0);
+      p.pos.set(TUNNEL_MOUTH.x - 0.4 - i * TUNNEL_STEP, 0, lane);
+      p.yaw = Math.PI / 2;
+      p.face(Math.PI / 2);
+      p.play(['BreathingIdle', 'OffensiveIdle', 'SoccerIdle'][i % 3], { offset: Math.random() * 4, fade: 0 });
+    });
+  }
+
+  /** marsz kolumną do wylotu, truchtem do rzędu przy linii środkowej, przodem do trybuny głównej */
+  walkOut(lane: number): Promise<void> {
+    return new Promise((done) => {
+      let arrived = 0;
+      const mouth = TUNNEL_MOUTH.clone().setZ(lane);
+      this._players.forEach((p, i) => {
+        const slot = new THREE.Vector3(LINEUP_X, 0, this.side * (1.3 + i * 1.15));
+        this.after(i * 0.12, () => p.moveTo([mouth.clone().setX(mouth.x + 0.4 - i * 0.05)], 1.5, 'Walk', () =>
+          p.moveTo([new THREE.Vector3(LINEUP_X - 3, 0, slot.z), slot], 3.2, 'JogForward', () => {
+            p.play(i % 2 ? 'BreathingIdle' : 'OffensiveIdle', { offset: Math.random() * 3 });
+            p.face(WEST);
+            if (++arrived === this._players.length) done();
+          })));
+      });
+    });
+  }
+
+  /** truchtem na pozycje rozpoczęcia (`kickoff`: ta drużyna rozpoczyna) */
+  toKickoff(kickoff: boolean, speed = 3): Promise<void> {
+    return new Promise((done) => {
+      let arrived = 0;
+      this._players.forEach((p, i) => {
+        p.steering = false;
+        p.cancel();
+        p.dribbling = false;
+        const [x, z] = kickoffSpot(i, kickoff);
+        this.after(Math.random() * 0.4, () => p.moveTo([this.at(x, z)], speed, 'JogForward', () => {
+          p.play(i === 0 ? 'GkIdle' : ['OffensiveIdle', 'SoccerIdle', 'BreathingIdle'][i % 3], { offset: Math.random() * 4 });
+          p.face(this.forwardYaw);
+          if (++arrived === this._players.length) done();
+        }));
+      });
+    });
+  }
+
+  /** natychmiast na pozycje rozpoczęcia (pominięcie wstępu) */
+  placeKickoff(kickoff: boolean) {
+    this.schedule = [];
+    this._players.forEach((p, i) => {
+      p.stop();
+      p.steering = false;
+      p.cancel();
+      p.vel.set(0, 0, 0);
+      const [x, z] = kickoffSpot(i, kickoff);
+      p.pos.copy(this.at(x, z));
+      p.yaw = this.forwardYaw;
+      p.face(this.forwardYaw);
+      p.root.visible = true;
+      p.play(i === 0 ? 'GkIdle' : 'OffensiveIdle', { offset: Math.random() * 4, fade: 0 });
+    });
+  }
+
+  /** pozycja w ustawieniu (gra) w świecie */
+  home(i: number) {
+    return this.at(FORMATION[i][0], FORMATION[i][1]);
   }
 
   hide() {
@@ -666,7 +877,7 @@ export class Team {
     this.balls.forEach((b) => (b.mesh.visible = false));
     let arrived = 0;
     const door = TUNNEL_DOOR.clone().setZ(lane), mouth = TUNNEL_MOUTH.clone().setZ(lane);
-    this.players.forEach((p, i) => {
+    this._players.forEach((p, i) => {
       p.root.visible = false;
       p.stop();
       p.pos.copy(door);
@@ -677,14 +888,14 @@ export class Team {
         p.moveTo([mouth, new THREE.Vector3(LINEUP_X - 3, 0, slot.z), slot], 4.3, 'MediumRun', () => {
           p.play(i % 2 ? 'BreathingIdle' : 'OffensiveIdle', { offset: Math.random() * 3 });
           p.face(WEST);
-          if (++arrived === this.players.length) this.after(6, () => this.toPositions(kickoff));
+          if (++arrived === this._players.length) this.after(6, () => this.toPositions(kickoff));
         });
       });
     });
   }
 
   private toPositions(kickoff = true) {
-    this.players.forEach((p, i) => {
+    this._players.forEach((p, i) => {
       let [x, z] = FORMATION[i];
       // (drużyna, która nie rozpoczyna: napastnicy poza kołem środkowym)
       if (!kickoff && i >= 9) [x, z] = [i === 9 ? 7 : -7, 10.5];
@@ -697,19 +908,19 @@ export class Team {
 
   /** rozgrzewka: stacje w południowej połowie; zawodnicy dobiegają, potem zaczynają ćwiczenie */
   private warmup() {
-    const P = this.players, B = this.balls;
+    const P = this._players, B = this.balls;
     if (!P[0].root.visible) {
       // (rozgrzewka bez wybiegnięcia: od razu na boisku)
       P.forEach((p, i) => { p.root.visible = true; p.pos.copy(this.at(FORMATION[i][0], FORMATION[i][1])); });
     }
     const v = (x: number, z: number) => this.at(x, z);
     const stations: { who: number[]; at: THREE.Vector3[]; start: () => { update(dt: number): void } }[] = [
-      { who: [0, 1], at: [v(0, 50.6), v(0, 39)], start: () => new Keeper(P[0], P[1], B[0], this.timing) },
-      { who: [2, 3], at: [v(-22, 14), v(-22, 26)], start: () => new PassingPair(P[2], P[3], B[1], this.timing) },
-      { who: [4, 5], at: [v(-8, 14), v(-8, 26)], start: () => new PassingPair(P[4], P[5], B[2], this.timing) },
-      { who: [6, 7], at: [v(12, 14), v(12, 26)], start: () => new PassingPair(P[6], P[7], B[3], this.timing) },
-      { who: [8], at: [v(24, 17)], start: () => new Juggler(P[8], B[4], this.timing) },
-      { who: [9], at: [v(27, 29)], start: () => new Juggler(P[9], B[5], this.timing) },
+      { who: [0, 1], at: [v(0, 50.6), v(0, 39)], start: () => new Keeper(P[0], P[1], B[0], this._timing!) },
+      { who: [2, 3], at: [v(-22, 14), v(-22, 26)], start: () => new PassingPair(P[2], P[3], B[1], this._timing!) },
+      { who: [4, 5], at: [v(-8, 14), v(-8, 26)], start: () => new PassingPair(P[4], P[5], B[2], this._timing!) },
+      { who: [6, 7], at: [v(12, 14), v(12, 26)], start: () => new PassingPair(P[6], P[7], B[3], this._timing!) },
+      { who: [8], at: [v(24, 17)], start: () => new Juggler(P[8], B[4], this._timing!) },
+      { who: [9], at: [v(27, 29)], start: () => new Juggler(P[9], B[5], this._timing!) },
       { who: [10], at: [v(-28, 38)], start: () => new Exercises(P[10]) }
     ];
     B.forEach((b) => (b.mesh.visible = false));
@@ -732,12 +943,12 @@ export class Team {
   }
 
   update(dt: number) {
-    if (this.mode === 'off' || !this.players.length) return;
+    if (this.mode === 'off' || !this._players.length) return;
     this.clock += dt;
     const due = this.schedule.filter((s) => s.at <= this.clock);
     this.schedule = this.schedule.filter((s) => s.at > this.clock);
     due.forEach((s) => s.fn());
-    for (const p of this.players) if (p.root.visible) p.update(dt);
+    for (const p of this._players) if (p.root.visible) p.update(dt);
     for (const d of this.drills) d.update(dt);
     for (const b of this.balls) if (b.mesh.visible) b.update(dt);
     this.updateShadows();
@@ -767,8 +978,10 @@ export class Team {
         }
       }
     };
-    for (const p of this.players) if (p.root.visible) cast(p.pos, 1.8, 0.7);
-    for (const b of this.balls) if (b.mesh.visible) cast(new THREE.Vector3(b.position.x, 0, b.position.z), 0.22, 0.24);
+    for (const p of this._players) if (p.root.visible) cast(p.pos, 1.8, 0.7);
+    for (const b of [...this.balls, ...this.tracked]) {
+      if (b.mesh.visible) cast(new THREE.Vector3(b.position.x, 0, b.position.z), 0.22 + b.position.y, 0.24);
+    }
     sh.end();
   }
 }

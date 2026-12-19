@@ -1,0 +1,88 @@
+/**
+ * Ekran meczu: tablica wyników z zegarem, komunikaty (gol, aut, przerwa), pasek siły strzału, kondycja,
+ * podpowiedź sterowania. Elementy w #match-hud (index.html), wygląd w src/style.css.
+ */
+export class MatchHud {
+  private readonly root = document.getElementById('match-hud')!;
+  private readonly score = this.root.querySelector('.mh-score') as HTMLElement;
+  private readonly clock = this.root.querySelector('.mh-clock') as HTMLElement;
+  private readonly banner = this.root.querySelector('.mh-banner') as HTMLElement;
+  private readonly bannerTitle = this.root.querySelector('.mh-banner-title') as HTMLElement;
+  private readonly bannerSub = this.root.querySelector('.mh-banner-sub') as HTMLElement;
+  private readonly power = this.root.querySelector('.mh-power') as HTMLElement;
+  private readonly powerFill = this.root.querySelector('.mh-power-fill') as HTMLElement;
+  private readonly stamina = this.root.querySelector('.mh-stamina-fill') as HTMLElement;
+  private readonly hint = this.root.querySelector('.mh-hint') as HTMLElement;
+  private readonly marker = this.root.querySelector('.mh-ball') as HTMLElement;
+  private markerAt: number | null = -9;
+  private bannerLeft = 0;
+  private last = { score: '', clock: '', power: -1, stamina: -1 };
+
+  show(on: boolean) {
+    this.root.hidden = !on;
+    if (!on) this.banner.classList.remove('on');
+  }
+
+  setScore(home: number, away: number, seconds: number) {
+    const s = `${home} : ${away}`;
+    if (s !== this.last.score) {
+      this.last.score = s;
+      this.score.textContent = s;
+      this.score.classList.remove('flash');
+      void this.score.offsetWidth;
+      this.score.classList.add('flash');
+    }
+    const m = Math.floor(seconds / 60), c = `${String(m).padStart(2, '0')}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+    if (c !== this.last.clock) { this.last.clock = c; this.clock.textContent = c; }
+  }
+
+  /** komunikat na środku na `secs` s (gol: duży) */
+  say(title: string, sub = '', secs = 2.5, big = false) {
+    this.bannerTitle.textContent = title;
+    this.bannerSub.textContent = sub;
+    this.banner.classList.toggle('big', big);
+    this.banner.classList.remove('on');
+    void this.banner.offsetWidth;
+    this.banner.classList.add('on');
+    this.bannerLeft = secs;
+  }
+
+  setPower(v: number | null) {
+    const k = v === null ? -1 : Math.round(v * 100);
+    if (k === this.last.power) return;
+    this.last.power = k;
+    this.power.classList.toggle('on', v !== null);
+    if (v !== null) {
+      this.powerFill.style.width = `${k}%`;
+      this.power.classList.toggle('hot', v > 0.85);
+    }
+  }
+
+  setStamina(v: number) {
+    const k = Math.round(v * 100);
+    if (k === this.last.stamina) return;
+    this.last.stamina = k;
+    this.stamina.style.width = `${k}%`;
+    this.stamina.parentElement!.classList.toggle('low', v < 0.3);
+  }
+
+  /** piłka blisko, poza kadrem: znacznik u dołu (x −1..1), null chowa */
+  setBallMarker(x: number | null) {
+    if (x === this.markerAt || (x !== null && this.markerAt !== null && Math.abs(x - this.markerAt) < 0.01)) return;
+    this.markerAt = x;
+    this.marker.classList.toggle('on', x !== null);
+    if (x !== null) this.marker.style.left = `${50 + x * 40}%`;
+  }
+
+  setHint(text: string | null) {
+    this.hint.hidden = !text;
+    if (text) this.hint.textContent = text;
+  }
+
+  update(dt: number) {
+    if (this.bannerLeft > 0) {
+      this.bannerLeft -= dt;
+      if (this.bannerLeft <= 0) this.banner.classList.remove('on');
+    }
+  }
+}

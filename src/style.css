@@ -313,3 +313,53 @@ html, body {
 .modal-cancel:hover {
   color: #f8fafc;
 }
+
+/* --- Mecz z pierwszej osoby (src/matchHud.ts) --- */
+#match-hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; font-family: 'Space Grotesk', -apple-system, sans-serif; }
+#match-hud[hidden] { display: none; }
+.mh-board {
+  position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; padding: 7px 14px;
+  background: rgba(10, 12, 16, 0.78); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;
+  color: #fff; font-weight: 700; letter-spacing: 0.03em; box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+}
+.mh-team { font-size: 15px; padding: 2px 8px; border-radius: 4px; }
+.mh-home { background: linear-gradient(90deg, #b5121b, #e8e8e8); color: #111; }
+.mh-away { background: #f1c81e; color: #111; }
+.mh-score { font-family: 'JetBrains Mono', monospace; font-size: 20px; min-width: 64px; text-align: center; }
+.mh-score.flash { animation: mh-flash 1.2s ease-out; }
+@keyframes mh-flash { 0% { transform: scale(1.6); color: #ffe15a; } 100% { transform: scale(1); color: #fff; } }
+.mh-clock { font-family: 'JetBrains Mono', monospace; font-size: 14px; opacity: 0.75; border-left: 1px solid rgba(255,255,255,0.2); padding-left: 12px; }
+.mh-banner {
+  position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%) scale(0.8); opacity: 0;
+  text-align: center; color: #fff; text-shadow: 0 4px 18px rgba(0,0,0,0.7); transition: opacity 0.25s, transform 0.25s;
+}
+.mh-banner.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.mh-banner-title { font-size: 40px; font-weight: 800; letter-spacing: 0.04em; }
+.mh-banner-sub { font-size: 17px; opacity: 0.85; margin-top: 4px; }
+.mh-banner.big .mh-banner-title { font-size: 96px; color: #ffe15a; animation: mh-goal 0.6s cubic-bezier(.2,1.6,.4,1); }
+@keyframes mh-goal { 0% { transform: scale(0.3) rotate(-6deg); } 100% { transform: scale(1) rotate(0); } }
+.mh-power {
+  position: absolute; bottom: 120px; left: 50%; width: 220px; height: 10px; transform: translateX(-50%);
+  background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.35); border-radius: 6px; overflow: hidden; opacity: 0; transition: opacity 0.12s;
+}
+.mh-power.on { opacity: 1; }
+.mh-power-fill { height: 100%; width: 0; background: linear-gradient(90deg, #f3f3f3, #ffd21e 70%, #ff4b2b); }
+.mh-power.hot { box-shadow: 0 0 12px rgba(255, 80, 40, 0.8); }
+.mh-stamina {
+  position: absolute; bottom: 24px; left: 24px; width: 160px; height: 6px;
+  background: rgba(0,0,0,0.45); border-radius: 4px; overflow: hidden;
+}
+.mh-stamina-fill { height: 100%; width: 100%; background: #6fe08a; transition: background 0.3s; }
+.mh-stamina.low .mh-stamina-fill { background: #ff6a3d; }
+.mh-hint {
+  position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%); max-width: 90vw;
+  padding: 6px 12px; border-radius: 6px; background: rgba(10,12,16,0.65); color: #ddd;
+  font-family: 'JetBrains Mono', monospace; font-size: 12px; text-align: center;
+}
+.mh-ball {
+  position: absolute; bottom: 14px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle at 35% 35%, #fff 0 45%, #222 46% 55%, #fff 56%); box-shadow: 0 0 8px rgba(0,0,0,0.6);
+  transition: opacity 0.15s;
+}
+.mh-ball.on { opacity: 0.85; }

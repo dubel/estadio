@@ -83,6 +83,21 @@
 
   <div id="reticle" hidden></div>
 
+  <!-- mecz z pierwszej osoby (src/matchHud.ts) -->
+  <div id="match-hud" hidden>
+    <div class="mh-board">
+      <span class="mh-team mh-home">ŁKS</span>
+      <span class="mh-score">0 : 0</span>
+      <span class="mh-team mh-away">Widzew</span>
+      <span class="mh-clock">00:00</span>
+    </div>
+    <div class="mh-banner"><div class="mh-banner-title"></div><div class="mh-banner-sub"></div></div>
+    <div class="mh-power"><div class="mh-power-fill"></div></div>
+    <div class="mh-stamina"><div class="mh-stamina-fill"></div></div>
+    <div class="mh-hint" hidden></div>
+    <div class="mh-ball"></div>
+  </div>
+
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

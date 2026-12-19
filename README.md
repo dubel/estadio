@@ -72,7 +72,7 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
 - **[L]:** Przełączanie oświetlenia Dzień / Noc (włączenie jupiterów).
 - **[O]:** Pogoda: pochmurne popołudnie (17.09, 16:00), upalne bezchmurne popołudnie (20.07, 17:30, niebo z modelu atmosfery, ostre cienie), mgła (nocą świeci w niej światło jupiterów), burza (deszcz, błyskawice, mokra murawa z kałużami w polu bramkowym); każda także nocą.
 - **[M]:** Dźwięk pogody wł./wył. (deszcz, grzmoty; startuje po pierwszym kliknięciu lub klawiszu).
-- **[G] / „Graj!”:** Wybór meczu (na razie derby z Widzewem): obie drużyny wybiegają razem z tunelu dwiema kolumnami, stają w dwóch rzędach przy linii środkowej, potem ustawiają się do rozpoczęcia (ŁKS w południowej połowie, rozpoczyna; Widzew w północnej), piłka na środku. Drugie naciśnięcie kończy mecz.
+- **[G] / „Graj!”:** Mecz z pierwszej osoby (na razie derby z Widzewem, zawsze jako nr 10 ŁKS). Od pierwszych sekund widok z oczu zawodnika: kolumny obu drużyn w tunelu harmonijkowym, marsz do wylotu, trucht do rzędów przy linii środkowej, ustawienie do rozpoczęcia ([Enter] pomija wstęp). W meczu: **WASD** bieg, **Shift** sprint (kondycja), **LPM** strzał (przytrzymaj: siła; celownik wyznacza kierunek i wysokość), **PPM** podanie do partnera najbliżej celownika (patrząc w górę: górą), **E** przepchnięcie oburącz, **Q** wślizg, **Spacja** główka. Drugie naciśnięcie [G] kończy mecz.
 - **[P]:** Drużyna ŁKS w strojach z sezonu mistrzowskiego 1997/98: pierwsze naciśnięcie — wybiegnięcie z tunelu harmonijkowego, rząd przy linii środkowej przodem do trybuny głównej, potem rozbiegnięcie na pozycje (4-4-2); drugie — rozgrzewka z piłkami (pary podające, żonglerka, ćwiczenia, dośrodkowania do bramkarza); trzecie — drużyna schodzi.
 - **[K]:** Tryb Kibice: flagi kibiców na siatce Galery (KOZINY, FORZA ŁKS, BAŁUTY, TEOFILÓW…, z meczu z Cracovią 5.03.2012).
 - **[V]:** Przełączanie trybu: Spacer (widok FPV z kolizjami, grawitacją i wchodzeniem po stopniach do 48 cm) / Dron (lot swobodny).
@@ -133,6 +133,20 @@ pobrane z konta Mixamo, poza gitem) przeniesione na kości modelu względem pozy
 `pilkarze.json`, stroje klubów (koszulki z numerami, bramkarz, spodenki, getry) w `public/assets/textures/pilkarze/<klub>/`. W grze (`src/team.ts`) klony modelu z własnymi
 mikserami, piłki z 32 łat liczone w shaderze, miękkie cienie na murawie od słońca albo od czterech masztów.
 
+Mecz (`src/match.ts`, [G]): kamera w miejscu oczu sterowanego zawodnika (`src/fp.ts`): pozycja stawu głowy z
+animacji, wygładzona poziomo, z kołysaniem kroku; głowa zwinięta w punkt cofnięty do wnętrza tułowia (skóra szyi nie
+wchodzi w kadr), więc widać własne nogi, piłkę przy stopach i ręce. Wstrząs kamery z „traumy” (strzał, zderzenie,
+wślizg), szersze pole widzenia w sprincie, przechył w skrętach, chwilowe zatrzymanie klatki przy mocnym strzale; praca
+rąk w biegu i przepchnięcie oburącz dokładane proceduralnie na kościach ramion po mikserze. Lokomocja z prędkości
+względem tułowia (chód, trucht, bieg, sprint, krok odstawny, bieg tyłem, prowadzenie piłki), czynności z chwilą kontaktu
+zmierzoną w klipach (strzał, podanie, główka, wyrzut z autu, parady bramkarza startujące od środka klipu tak, by dłonie
+doszły do piłki w chwili jej przelotu). Piłka (`src/ball.ts`): opór powietrza, podkręcenie (Magnus), odbicia od murawy,
+słupków i poprzeczki, siatka bramki. AI pozostałych 21: ustawienie przesuwane za piłką, pressing najbliższego, odbiory
+i wślizgi, podania z oceną wolnej linii, strzały, bramkarz; aut, rożny, od bramki, gol, przerwa, koniec (zegar 6×).
+Dźwięki syntetyzowane (`src/sfx.ts`): gwizdek z kulką, uderzenia, kroki (korki na betonie tunelu z pogłosem), słupek,
+siatka, zderzenia, oddech zmęczonego zawodnika. Klipy Mixamo meczu: chód, sprint, krok odstawny, bieg tyłem, strzał
+w biegu i z miejsca, główka, wślizg, upadki, wstawanie, reakcje na uderzenie, wyrzut z autu, parady, wykop, cieszynka.
+
 Prywatny wariant z modelem z gry (`PLAYER_MODEL=cr tools/players/build.sh`) jest publikowany wyłącznie jako szyfrogram
 `public/assets/pilkarze_sv.enc` (paczka `tools/players/pack.mjs`, szyfrowanie jak otoczenia ze Street View); strona
 z `?sv` po podaniu hasła ładuje go zamiast Man Playera.
@@ -140,7 +154,8 @@ z `?sv` po podaniu hasła ładuje go zamiast Man Playera.
 ```bash
 node tools/team_shots.mjs     # zrzuty drużyny w kolejnych fazach i czas GPU (dzień, noc)
 node tools/weather_shots.mjs  # każda pogoda w dzień i w nocy z kilku ujęć i czas GPU
-node tools/match_shots.mjs    # derby (src/match.ts): okno wyboru, wybieg, rzędy, ustawienie i czas GPU 22 zawodników
+node tools/match_shots.mjs    # mecz z pierwszej osoby: tunel, marsz, rozpoczęcie, prowadzenie, sprint, strzał, przepchnięcie, wślizg, widok z góry, czas GPU
+node tools/match_trace.mjs 60 # mecz bez obrazu: posiadanie co 0,5 s i zdarzenia (podania, odbiory, parady, gole); SHOT=yaw,pitch,siła — strzał gracza
 ```
 
 ## 🛠️ Rekonstrukcja w Blenderze (CLI)
