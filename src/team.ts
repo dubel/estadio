@@ -67,6 +67,8 @@ export interface ActOpts {
   travelYaw?: number;
   /** chwila kontaktu w czasie klipu (s) i co wtedy */
   contact?: number;
+  /** IK w chwili kontaktu: ta stopa (czubek) albo głowa sięga do celu (piłki); po kontakcie cel zamrożony */
+  ik?: { bone: IkBone; target: () => THREE.Vector3 | null };
   onContact?: () => void;
   /** po zakończeniu */
   then?: () => void;
@@ -76,7 +78,11 @@ export interface ActOpts {
   offset?: number;
 }
 
-type BoneName = 'toeR' | 'toeL' | 'head' | 'handL' | 'handR' | 'armL' | 'armR' | 'foreL' | 'foreR' | 'spine';
+type BoneName = 'toeR' | 'toeL' | 'head' | 'handL' | 'handR' | 'armL' | 'armR' | 'foreL' | 'foreR' | 'spine'
+  | 'thighR' | 'thighL' | 'calfR' | 'calfL' | 'footR' | 'footL' | 'neck';
+
+/** cel IK: stopa (czubek buta) albo głowa do piłki */
+export type IkBone = 'toeR' | 'toeL' | 'head';
 
 /**
  * Zawodnik: klon modelu, własny mikser. Ruch po punktach (pokazy, wybiegnięcie) albo sterowany prędkością (mecz):
@@ -134,7 +140,9 @@ export class Player {
       toeR: find(/R_Toe(0|Base)(_\d+)?$/), toeL: find(/L_Toe(0|Base)(_\d+)?$/), head: find(/Head1?(_\d+)?$/),
       handL: find(/L_Hand(_\d+)?$/), handR: find(/R_Hand(_\d+)?$/),
       armL: find(/L_Upper_?arm(_\d+)?$/i), armR: find(/R_Upper_?arm(_\d+)?$/i),
-      foreL: find(/L_Forearm(_\d+)?$/i), foreR: find(/R_Forearm(_\d+)?$/i), spine: find(/Spine0?2(_\d+)?$/)
+      foreL: find(/L_Forearm(_\d+)?$/i), foreR: find(/R_Forearm(_\d+)?$/i), spine: find(/Spine0?2(_\d+)?$/),
+      thighR: find(/R_Thigh(_\d+)?$/), thighL: find(/L_Thigh(_\d+)?$/), calfR: find(/R_Calf(_\d+)?$/), calfL: find(/L_Calf(_\d+)?$/),
+      footR: find(/R_Foot(_\d+)?$/), footL: find(/L_Foot(_\d+)?$/), neck: find(/NeckTwist01(_\d+)?$/)
     };
   }
 
@@ -236,6 +244,50 @@ export class Player {
     if (this.headHidden) this.collapseHead();
   }
 
+  // ---------------------------------------------------------------- IK
+  /** krótki ruch stopy do piłki poza czynnością (dotknięcie przy prowadzeniu, przyjęcie) */
+  private pulse: { bone: IkBone; target: THREE.Vector3; t: number; dur: number } | null = null;
+  private readonly ikFrozen = new THREE.Vector3();
+  private ikHeld = false;
+
+  /** dotknięcie piłki stopą bliższą piłce (prowadzenie, przyjęcie): stopa sięga do `at` przez `dur` s */
+  touch(at: THREE.Vector3, dur = 0.24) {
+    this.root.updateMatrixWorld(true);
+    const r = this.bone('toeR', _ik[0]).distanceToSquared(at), l = this.bone('toeL', _ik[1]).distanceToSquared(at);
+    this.pulse = { bone: r < l ? 'toeR' : 'toeL', target: at.clone(), t: 0, dur };
+  }
+
+  /**
+   * IK po mikserze: w czynności z `ik` waga rośnie do chwili kontaktu (0,28 s przed nią) i opada 0,15 s po niej;
+   * cel do kontaktu śledzi piłkę, potem stoi (stopa nie goni odlatującej piłki)
+   */
+  private applyIk(dt: number) {
+    const a = this.act;
+    if (a?.ik && a.contact !== undefined) {
+      const k = a.t - a.contact;
+      const w = k < 0 ? THREE.MathUtils.smoothstep(k, -0.28, -0.02) : 1 - THREE.MathUtils.smoothstep(k, 0.02, 0.17);
+      if (!a.contacted) {
+        const tgt = a.ik.target();
+        if (tgt) { this.ikFrozen.copy(tgt); this.ikHeld = true; }
+      }
+      if (w > 0.01 && this.ikHeld) this.reach(a.ik.bone, this.ikFrozen, w);
+      return;
+    }
+    this.ikHeld = false;
+    const p = this.pulse;
+    if (!p) return;
+    p.t += dt;
+    if (p.t >= p.dur) { this.pulse = null; return; }
+    this.reach(p.bone, p.target, Math.sin(Math.PI * p.t / p.dur) * 0.85);
+  }
+
+  /** kość `bone` sięga do `target` (świat) z wagą `w` */
+  reach(bone: IkBone, target: THREE.Vector3, w: number) {
+    this.root.updateMatrixWorld(true);
+    if (bone === 'head') headReach(this, target, w);
+    else legIk(this, bone === 'toeR' ? 1 : -1, target, w);
+  }
+
   /** czynność jednorazowa; true, gdy się zaczęła */
   perform(name: string, o: ActOpts = {}) {
     if (!this.actions.has(name)) return false;
@@ -305,6 +357,7 @@ export class Player {
     }
     this.root.rotation.y = this.yaw;
     this.mixer.update(dt);
+    this.applyIk(dt);
     if (this.headHidden) this.collapseHead();
     this.post?.(dt);
   }
@@ -443,8 +496,59 @@ export function aimArm(p: Player, side: 1 | -1, dir: THREE.Vector3, w: number) {
   fore.updateMatrixWorld(true);
 }
 
+const _ik = Array.from({ length: 8 }, () => new THREE.Vector3());
+const _ikq = new THREE.Quaternion(), _ikq2 = new THREE.Quaternion();
+const _id = new THREE.Quaternion();
+
+/**
+ * IK dwóch kości (udo, łydka) z czubkiem buta jako końcówką: najpierw zgięcie kolana do odległości biodro–cel (prawo
+ * cosinusów, oś zawiasu z bieżącej pozy), potem obrót uda tak, by stopa trafiła w cel; stopa zachowuje ułożenie
+ * względem łydki. Z wagą `w` (0..1), poza zasięgiem nogi noga tylko się wyciąga w stronę celu.
+ */
+export function legIk(p: Player, side: 1 | -1, target: THREE.Vector3, w: number) {
+  const thigh = side > 0 ? p.bones.thighR : p.bones.thighL;
+  const calf = side > 0 ? p.bones.calfR : p.bones.calfL;
+  const foot = side > 0 ? p.bones.footR : p.bones.footL;
+  const toe = side > 0 ? p.bones.toeR : p.bones.toeL;
+  const A = thigh.getWorldPosition(_ik[0]), B = calf.getWorldPosition(_ik[1]), C = foot.getWorldPosition(_ik[2]);
+  const E = toe.getWorldPosition(_ik[3]);
+  // cel kostki: cel czubka minus (czubek − kostka) z bieżącej pozy
+  const T = _ik[4].copy(target).sub(E).add(C);
+  const a = A.distanceTo(B), b = B.distanceTo(C);
+  const d = THREE.MathUtils.clamp(A.distanceTo(T), Math.abs(a - b) + 1e-3, (a + b) * 0.999);
+  // kolano: kąt wewnętrzny w B
+  const BA = _ik[5].subVectors(A, B).normalize(), BC = _ik[6].subVectors(C, B).normalize();
+  const cur = Math.acos(THREE.MathUtils.clamp(BA.dot(BC), -1, 1));
+  const want = Math.acos(THREE.MathUtils.clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1));
+  const axis = _ik[7].crossVectors(BA, BC);
+  if (axis.lengthSq() > 1e-8) {
+    axis.normalize();
+    rotateWorld(calf, _ikq.setFromAxisAngle(axis, (want - cur) * w));
+    calf.updateMatrixWorld(true);
+  }
+  // udo: kierunek biodro → kostka na biodro → cel
+  foot.getWorldPosition(C);
+  const from = _ik[5].subVectors(C, A).normalize(), to = _ik[6].subVectors(T, A).normalize();
+  rotateWorld(thigh, _ikq.setFromUnitVectors(from, to).slerp(_id, 1 - w));
+  thigh.updateMatrixWorld(true);
+}
+
+/** główka: tułów (do 25°) i szyja (do 20°) pochylają głowę w stronę `target`, z wagą `w` */
+export function headReach(p: Player, target: THREE.Vector3, w: number) {
+  for (const [bone, max] of [[p.bones.spine, 0.44], [p.bones.neck, 0.35]] as [THREE.Object3D, number][]) {
+    const pivot = bone.getWorldPosition(_ik[0]);
+    const head = p.bones.head.getWorldPosition(_ik[1]);
+    const from = _ik[2].subVectors(head, pivot).normalize(), to = _ik[3].subVectors(target, pivot).normalize();
+    const ang = Math.acos(THREE.MathUtils.clamp(from.dot(to), -1, 1));
+    if (ang < 1e-3) continue;
+    _ikq.setFromUnitVectors(from, to);
+    rotateWorld(bone, _ikq2.identity().slerp(_ikq, Math.min(1, max / ang) * w));
+    bone.updateMatrixWorld(true);
+  }
+}
+
 /** Kontakt w klipie: chwila (s) i miejsce kości względem korzenia zawodnika (x w prawo... jak model: +z przód). */
-export interface Contact { t: number; at: THREE.Vector3 }
+export interface Contact { t: number; at: THREE.Vector3; bone?: IkBone }
 
 /** Czasy kontaktu w klipach (kopnięcie, chwyt), mierzone raz na kopii modelu: gdzie kość rusza się najszybciej. */
 export interface Timing {
@@ -485,7 +589,7 @@ function measure(model: THREE.Object3D, clips: THREE.AnimationClip[]): Timing {
     for (let i = 1; i < tr.length; i++) {
       for (let b = 0; b < bones.length; b++) {
         const v = tr[i].p[b].distanceTo(tr[i - 1].p[b]);
-        if (v > best && tr[i].t > 0.08) { best = v; at = { t: tr[i].t, at: tr[i].p[b].clone() }; }
+        if (v > best && tr[i].t > 0.08) { best = v; at = { t: tr[i].t, at: tr[i].p[b].clone(), bone: bones[b] as IkBone }; }
       }
     }
     return at;

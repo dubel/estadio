@@ -244,12 +244,27 @@ export class CrowdAudio {
     await this.load();
   }
 
+  /** zwiedzanie z kibicami ([K]): szum i doping obu trybun bez wejścia drużyn (?sv: nagrania od razu w pętli) */
+  async tour() {
+    await this.start();
+    if (!this.active) return;
+    this.homeOn = true;
+    this.awayOn = true;
+    this.awayNext = this.time + 5;
+  }
+
+  /** cisza na trybunach przed wejściem drużyn (mecz po zwiedzaniu z kibicami): doping wygaszony, szum zostaje */
+  quiet() {
+    this.homeOn = this.awayOn = false;
+    if (this.current >= 0) this.fadeRecorded(0);
+  }
+
   stop() {
     this.active = false;
     this.homeOn = this.awayOn = false;
     if (!this.ctx) return;
     this.bus.gain.setTargetAtTime(0, this.ctx.currentTime, 0.4);
-    for (const m of this.media) { m.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3); setTimeout(() => m.el.pause(), 1500); }
+    for (const m of this.media) { m.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3); setTimeout(() => { if (!this.active) m.el.pause(); }, 1500); }
     this.current = -1;
   }
 

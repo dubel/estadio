@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Lighting } from './lighting';
-import { Team, Officials, type Player, type Contact } from './team';
+import { Team, Officials, type Player, type Contact, type ActOpts } from './team';
 import { Ball, BALL_R, GOAL, PITCH, makeBall } from './ball';
 import { FirstPerson, CAMERA_LABEL, TV_HEIGHTS, type CameraMode, type Input } from './fp';
 import type { Pad } from './gamepad';
@@ -249,6 +249,7 @@ export class Match {
     this.hud.say('Derby Łodzi', 'ŁKS Łódź – Widzew Łódź', 4);
     this.cheer('home', 'Clap', 4);
     this.cheer('away', 'Clap', 4);
+    this.crowdAudio.quiet();
     void this.crowdAudio.start();
     this.tifo.setVisible(true);
     await this.wait(5, session);
@@ -519,6 +520,8 @@ export class Match {
     else if (i.jump) this.userHeader('auto');
   }
 
+  /** tempo (1/s) podprowadzania piłki do stopy przy uderzeniu (przed IK stóp: 14) */
+  private kickPull = 3;
   /** gracz osłania piłkę (LT): odbiór od tyłu trudniejszy */
   private shielding = false;
   private tackleCool = 0;
@@ -543,7 +546,7 @@ export class Match {
     this.sfx.whoosh();
     u.perform('SoccerPass', {
       timeScale: 1.6, travel: Math.min(4, u.pos.distanceTo(o.pos) * 2.2), travelYaw: yaw,
-      contact: this.home.timing.kick.SoccerPass.t, onContact: () => {
+      contact: this.home.timing.kick.SoccerPass.t, ik: this.kickIk(u, 'SoccerPass'), onContact: () => {
         if (this.owner !== o || u.pos.distanceTo(o.pos) > 1.7) return;
         this.tryTackle(u, o, 1.9);
         if (this.owner === u) this.fp.shake(0.25);
@@ -589,7 +592,7 @@ export class Match {
     const dir = this.aimDir();
     if (fp.mode !== 'fp') u.yaw = Math.atan2(dir.x, dir.z);
     u.perform('ShotRun', {
-      timeScale: ts, travel: running ? Math.min(flat(u.vel), 3.2) : 0.8, contact: c.t,
+      timeScale: ts, travel: running ? Math.min(flat(u.vel), 3.2) : 0.8, contact: c.t, ik: this.kickIk(u, 'ShotRun'),
       onContact: () => {
         if (!this.inReach(u, 1.3)) { this.sfx.whoosh(); return; }
         const speed = finesse ? 10 + 15 * power : 11 + 23 * power;
@@ -652,7 +655,7 @@ export class Match {
     if (fp.mode !== 'fp') u.yaw = Math.atan2(look.x, look.z);
     const c = this.home.timing.kick.SoccerPass;
     u.perform('SoccerPass', {
-      timeScale: 1.6, contact: c.t, travel: Math.min(flat(u.vel), 2.5),
+      timeScale: 1.6, contact: c.t, ik: this.kickIk(u, 'SoccerPass'), travel: Math.min(flat(u.vel), 2.5),
       onContact: () => {
         if (!this.inReach(u, 1.3)) { this.sfx.whoosh(); return; }
         const from = this.ball.position.clone();
@@ -755,6 +758,7 @@ export class Match {
     const travelYaw = dist > 0.2 ? Math.atan2(reach.x, reach.z) : u.yaw;
     u.perform('Header', {
       timeScale: 1.3, contact: c.t, travel: dist / Math.max(0.2, tc) * 1.3, travelYaw,
+      ik: { bone: 'head', target: () => this.ball.held ? null : this.ball.position },
       onContact: () => {
         const head = u.bone('head', new THREE.Vector3());
         if (this.ball.position.distanceTo(head) > 1.6 || this.ball.held) return;
@@ -772,6 +776,26 @@ export class Match {
     const y0 = b.y - Math.min(h, b.y - BALL_R);
     const t = (v.y + Math.sqrt(Math.max(0, v.y * v.y + 2 * 9.81 * y0))) / 9.81;
     return new THREE.Vector3(b.x + v.x * t * 0.9, 0, b.z + v.z * t * 0.9);
+  }
+
+  /**
+   * IK kopnięcia: stopa z klipu (zmierzona w Timing) sięga tylnej części piłki, patrząc od kopiącego; dzięki temu
+   * but trafia w piłkę także wtedy, gdy leży trochę obok miejsca, w które celuje klip
+   */
+  private kickIk(p: Player, clip: 'SoccerPass' | 'ShotRun'): ActOpts['ik'] {
+    const bone = this.teamOf(p).timing.kick[clip].bone ?? 'toeR';
+    const out = new THREE.Vector3();
+    return {
+      bone, target: () => {
+        if (this.ball.held) return null;
+        const b = this.ball.position;
+        _u.subVectors(b, p.pos).setY(0);
+        if (_u.lengthSq() < 1e-4) _u.copy(p.forward);
+        // (za daleko na wypad nogi: bez IK, klip jak jest)
+        if (_u.length() > 1.6) return null;
+        return out.copy(b).addScaledVector(_u.normalize(), -BALL_R * 0.8).setY(Math.max(0.05, b.y - 0.02));
+      }
+    };
   }
 
   /** położenie piłki za `t` s (rzut bez oporu powietrza; do celowania główek) */
@@ -871,12 +895,13 @@ export class Match {
     const o = this.owner;
     if (o) {
       if (o.busy && o.acting !== 'SoccerPass' && o.acting !== 'ShotRun' && o.acting !== 'GkDropKick') { this.owner = null; b.release(); return; }
-      // piłka przy uderzeniu: podprowadzona do stopy w chwili kontaktu
+      // piłka przy uderzeniu: zatrzymana i tylko lekko podprowadzona w stronę stopy z klipu; resztę drogi robi
+      // stopa (IK w Player), więc piłka nie sunie po trawie do buta
       if (o.busy) {
         const tm = this.teamOf(o).timing.kick;
         const c = o.acting === 'SoccerPass' ? tm.SoccerPass : o.acting === 'ShotRun' ? tm.ShotRun : tm.GkDropKick;
         contactWorld(o, c, _v).setY(BALL_R);
-        b.position.lerp(_v, 1 - Math.exp(-dt * 14));
+        b.position.lerp(_v, 1 - Math.exp(-dt * this.kickPull));
         b.vel.set(0, 0, 0);
         return;
       }
@@ -892,6 +917,7 @@ export class Match {
         // dotknięcie: piłka wypuszczona przed siebie z prędkością trochę większą niż zawodnika
         const push = sp > 0.5 ? 1.12 + sp * 0.03 : 0;
         _u.copy(o.vel).multiplyScalar(push).addScaledVector(_w.subVectors(_v, b.position).setY(0), 3.2);
+        o.touch(b.position, sp > 5 ? 0.2 : 0.26);              // (IK: stopa bliższa piłce rzeczywiście jej dotyka)
         b.kick(_u.setY(0));
         this.touchT = sp > 5 ? 0.42 : 0.3;
         this.sfx.touch(o === this.user ? null : b.position, 0.6 + sp / 10);
@@ -953,6 +979,7 @@ export class Match {
     this.receiver = null;
     this.owner = best;
     this.lastTouch = best;
+    if (!best.busy) best.touch(b.position, 0.28);
     if (this.restart) this.restart.taken = true;
     b.vel.copy(best.vel).multiplyScalar(0.8).setY(0);
     this.touchT = 0.15;
@@ -987,7 +1014,10 @@ export class Match {
     // kierunek „celowania” AI: do przodu, w stronę bramki rywala, z odchyleniem od linii bocznej
     const aim = new THREE.Vector3(-b.x * 0.02, 0, team.attack).normalize();
     p.yaw = Math.atan2(-this.ball.vel.x, -this.ball.vel.z);       // twarzą do nadlatującej piłki
-    p.perform('Header', { timeScale: 1.3, offset: Math.max(0, team.timing.header.t - 0.08) });
+    p.perform('Header', {
+      timeScale: 1.3, offset: Math.max(0, team.timing.header.t - 0.08), contact: team.timing.header.t,
+      ik: { bone: 'head', target: () => this.ball.position }
+    });
     this.brains.get(p)!.noTouch = 0.6;
     this.strike(p, this.headerVelocity(p, 'auto', aim), null, 0.4, false, true);
     this.note(`${this.who(p)} główką`);
@@ -1767,7 +1797,7 @@ export class Match {
     p.yaw = yawTo(p.pos, to.pos);
     this.note(`${this.who(p)} podaje do ${this.who(to)}`);
     p.perform('SoccerPass', {
-      timeScale: 1.5, contact: c.t,
+      timeScale: 1.5, contact: c.t, ik: this.kickIk(p, 'SoccerPass'),
       onContact: () => {
         if (this.owner !== p) { this.note(`${this.who(p)} podanie bez piłki (owner ${this.who(this.owner)})`); return; }
         const lead = to.pos.clone().addScaledVector(to.vel, p.pos.distanceTo(to.pos) / 13);
@@ -1790,7 +1820,7 @@ export class Match {
     p.yaw = yawTo(p.pos, target);
     this.note(`${this.who(p)} strzela`);
     p.perform('ShotRun', {
-      timeScale: 1.3, travel: Math.min(flat(p.vel), 3), contact: c.t,
+      timeScale: 1.3, travel: Math.min(flat(p.vel), 3), contact: c.t, ik: this.kickIk(p, 'ShotRun'),
       onContact: () => {
         if (this.owner !== p) return;
         const v = aimVelocity(this.ball.position, target, speed, y);
@@ -2056,7 +2086,7 @@ export class Match {
       const target = new THREE.Vector3(rnd(1.2, 3.2) * (Math.random() < 0.5 ? -1 : 1), 0, goalZ - team.side * 0.5);
       p.yaw = yawTo(p.pos, target);
       p.perform('ShotRun', {
-        timeScale: 1.2, contact: team.timing.kick.ShotRun.t,
+        timeScale: 1.2, contact: team.timing.kick.ShotRun.t, ik: this.kickIk(p, 'ShotRun'),
         onContact: () => {
           const v = aimVelocity(this.ball.position, target, rnd(20, 26), rnd(0.3, 1.9));
           this.strike(p, v, null, 0.9, true);
@@ -2069,7 +2099,7 @@ export class Match {
     const c = team.timing.kick.SoccerPass;
     this.owner = p;
     p.perform('SoccerPass', {
-      timeScale: 1.3, contact: c.t,
+      timeScale: 1.3, contact: c.t, ik: this.kickIk(p, 'SoccerPass'),
       onContact: () => {
         const goalZ = Math.sign(r.spot.z) * PITCH.halfL;
         let v: THREE.Vector3;

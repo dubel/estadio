@@ -502,6 +502,7 @@ function applyLightingToPost() {
 function toggleFans() {
   fans.setVisible(!fans.visible);
   void showCrowd(fans.visible);
+  tourCrowdAudio();
   document.getElementById('btn-fans')?.classList.toggle('active', fans.visible);
   const label = document.getElementById('fans-label');
   if (label) label.textContent = fans.visible ? 'Kibice: tak' : 'Kibice: nie';
@@ -529,6 +530,7 @@ function showMainMenu() {
   if (match.active) endMatch();
   pauseMenu.hide();
   appMode = 'menu';
+  tourCrowdAudio();
   controls.unlock();
   releaseKeys();
   if (hud) hud.hidden = true;
@@ -543,6 +545,13 @@ function enterTour() {
   if (!tourVisited) setViewpoint(0);
   tourVisited = true;
   controls.lock();
+  tourCrowdAudio();
+}
+
+/** zwiedzanie: doping słychać razem z kibicami na trybunach; poza zwiedzaniem trybunami rządzi mecz */
+function tourCrowdAudio() {
+  if (appMode !== 'tour') { if (!match.active) crowdAudio.stop(); return; }
+  if (fans.visible) void crowdAudio.tour(); else crowdAudio.stop();
 }
 
 function updateCameraLabel(m: CameraMode) {
@@ -731,7 +740,10 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // Drużyna ŁKS 1997/98 (src/team.ts): model i klipy doczytywane przy pierwszym [P]
 const team = new Team(scene, lighting, loader);
 // Mecze („Graj!”, src/match.ts): na razie derby z Widzewem
-const match = new Match(scene, lighting, loader, camera, new Sfx(ambience), keys, pad, crowd, new CrowdAudio(ambience), tifo);
+// dźwięk trybun: w meczu (src/match.ts) i w zwiedzaniu przy widocznych kibicach
+const crowdAudio = new CrowdAudio(ambience);
+const _tourDir = new THREE.Vector3();
+const match = new Match(scene, lighting, loader, camera, new Sfx(ambience), keys, pad, crowd, crowdAudio, tifo);
 const fillBar = document.getElementById('progress-fill');
 const statusText = document.getElementById('loading-status');
 const loadingOverlay = document.getElementById('loading');
@@ -922,6 +934,11 @@ function animate() {
   const c = camera.position;
   const indoor = c.x < -57 && c.y < 12 && Math.abs(c.z + 3) < 66 ? 1 : c.x < -44.5 && c.y < 5.5 ? 0.4 : 0;
   ambience.update(lighting.rainAmount, indoor);
+  if (appMode === 'tour' && fans.visible) {
+    camera.getWorldDirection(_tourDir);
+    crowdAudio.update(delta);
+    crowdAudio.listen(c, Math.atan2(-_tourDir.x, -_tourDir.z));
+  }
   pitch?.update(camera.position, quality.step < 2);   // (źdźbła wyłączone, gdy rozdzielczość zeszła o dwa kroki)
   cornerFlags.update(clock.getElapsedTime());
   fans.update(clock.getElapsedTime());

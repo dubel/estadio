@@ -167,7 +167,10 @@ Mecz (`src/match.ts`, menu główne): kamera w miejscu oczu sterowanego zawodnik
 animacji, wygładzona poziomo, z kołysaniem kroku; głowa zwinięta w punkt cofnięty do wnętrza tułowia (skóra szyi nie
 wchodzi w kadr), więc widać własne nogi, piłkę przy stopach i ręce. Wstrząs kamery z „traumy” (strzał, zderzenie,
 wślizg), szersze pole widzenia w sprincie, przechył w skrętach, chwilowe zatrzymanie klatki przy mocnym strzale; praca
-rąk w biegu i przepchnięcie oburącz dokładane proceduralnie na kościach ramion po mikserze. Lokomocja z prędkości
+rąk w biegu i przepchnięcie oburącz dokładane proceduralnie na kościach ramion po mikserze. IK po mikserze (`legIk`,
+`headReach` w `src/team.ts`): przy podaniu, strzale i odbiorze czubek buta (stopa zmierzona w klipie) sięga piłki
+w chwili kontaktu (udo i łydka, prawo cosinusów), przy prowadzeniu i przyjęciu bliższa stopa dotyka piłki, przy
+główce tułów i szyja pochylają głowę do piłki; piłka nie jest już ściągana do buta. Lokomocja z prędkości
 względem tułowia (chód, trucht, bieg, sprint, krok odstawny, bieg tyłem, prowadzenie piłki), czynności z chwilą kontaktu
 zmierzoną w klipach (strzał, podanie, główka, wyrzut z autu, parady bramkarza startujące od środka klipu tak, by dłonie
 doszły do piłki w chwili jej przelotu). Piłka (`src/ball.ts`): opór powietrza, podkręcenie (Magnus), odbicia od murawy,
@@ -211,7 +214,7 @@ stadionu (instancje w GLB) i stopnie bez krzesełek z wymiarów builderów (sekt
 klatką gości, beton łuku południowego, dół południowej sekcji Galery); zapełnienie jak na derbach z 1997 roku (Galera
 i klatka gości pełne). Reagują na wybiegnięcie (Galera unosi szaliki), rozpoczęcie, strzały i gole.
 
-Doping (`src/crowdAudio.ts`, WebAudio): szum stadionu, „uuu” po strzale, ryk po golu, goście z klatki syntetycznym
+Doping (`src/crowdAudio.ts`, WebAudio; w meczu i w zwiedzaniu przy widocznych kibicach [K]): szum stadionu, „uuu” po strzale, ryk po golu, goście z klatki syntetycznym
 chórem „Wi-dzew!”, gospodarze z Galery „Eł-Ka-Es!” z klaskaniem (formanty na piłach, renderowane offline). Wariant
 `?sv` gra zamiast chóru nagrania kibiców ŁKS: wejście drużyn przy „W naszym mieście Łodzi”, potem przyśpiewki losowo
 z przenikaniem. Nagrania (cudze) są tylko w szyfrogramie `public/assets/doping_sv.enc`; cięcie po krzywej nowości
