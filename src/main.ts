@@ -648,6 +648,7 @@ function toggleMode() {
 if (import.meta.env.DEV) {
   (window as any).__scene = scene;
   (window as any).__renderer = renderer;
+  (window as any).__lighting = lighting;
   (window as any).__toggleLighting = toggleLighting;
   (window as any).__setViewpoint = setViewpoint;
   (window as any).__toggleMode = toggleMode;
