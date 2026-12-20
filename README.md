@@ -95,6 +95,7 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
   | zmiana zawodnika (kamera telewizyjna, bez piłki): partner najbliżej piłki | Tab | LB |
   | wysokość kamery telewizyjnej: niska / średnia / wysoka | Z | krzyżak ↑ ↓ |
   | pressing drużyny: niski / średni / wysoki | ← → | krzyżak ← → |
+  | bramkarz z piłką w rękach (sterowanie przechodzi na niego po chwycie): rzut ręką / wykop, ruch w polu karnym | PPM / F, LPM | A / X, B |
   | pauza | Esc | Menu |
   | pominięcie wstępu, przerywnika z kartką, cieszynki i powtórki | Enter | A |
 
@@ -179,7 +180,9 @@ słupków i poprzeczki, siatka bramki. AI pozostałych 21: ustawienie przesuwane
 niski — doskok dopiero na własnej połowie, blok cofnięty; wysoki — dwóch doskakuje na całym boisku, pomocnicy kryją
 krótko, blok wyżej), odbiory i wślizgi, podania z oceną wolnej linii, strzały, główki (wybicie, zgranie, strzał; do
 górnej piłki biegnie się w miejsce, gdzie spadnie), bramkarz; aut, rożny (atakujący w polu karnym, broniący w strefie),
-od bramki, rzut wolny, karny, gol, przerwa, koniec (zegar 6×). Rożny i rzut wolny ŁKS wykonuje gracz. Podanie po
+od bramki, rzut wolny, karny, gol, przerwa, koniec (zegar 6×). Rożny i rzut wolny ŁKS wykonuje gracz. Przy rozpoczęciu
+rywal rozpoczynającego czeka na swojej połowie poza kołem środkowym, aż piłka ruszy ze środka; gdy rozpoczyna ŁKS,
+sterowanie przechodzi na zawodnika przy piłce. Bramkarza z piłką w rękach nikt nie atakuje (rywale stoją 6 m dalej). Podanie po
 ziemi jest dociągane pod nogę adresata, a adresat i zawodnik bez rywala w pobliżu przyjmują piłkę z dalszego zasięgu. Przy wyrzucie z autu i stałym fragmencie wykonawca jest chroniony (rywal trzyma dystans, nie wolno
 go wślizgiem); świeżo wygrana piłka po wślizgu albo kiwce zostaje przy nodze zwycięzcy.
 
@@ -222,6 +225,13 @@ z przenikaniem. Nagrania (cudze) są tylko w szyfrogramie `public/assets/doping_
 widma (`tools/doping/granice.py`), Opus 48 kHz, paczka i szyfrowanie `tools/doping/build.sh`. Głośność i panorama od
 położenia kamery względem Galery i klatki gości; w tunelu (tylko widok z oczu) tłum przytłumiony i z pogłosem,
 otwiera się przy wyjściu na murawę.
+
+Komentarz (`src/commentary.ts`, tylko wariant `?sv` / `make dev-run`): nazwisko zawodnika przy przejęciu piłki
+i odbiorze, wycięte z odczytu składów przed meczem w transmisji Canal+ z 8.11.1997, oraz okrzyki komentatorów z tego
+meczu: „uwaga”, „groźnie pod polem karnym” (akcja pod polem karnym, raz na atak), „strzelał!”, „uwaga i bramka!”,
+„ogromne zamieszanie i nie ma bramki” (parada), „no i proszę” (chwyt bramkarza), „rzut rożny”, „żółta kartka”.
+Cicho, w paśmie telewizyjnym, nigdy dwie wypowiedzi naraz. Nagrania (cudze) tylko w szyfrogramie
+`public/assets/komentarz_sv.enc`; cięcie po znacznikach słów z transkrypcji Whisper, `tools/komentarz/build.sh`.
 
 Oprawa (`src/tifo.ts`): sektorówki na Galerze (ŁKS, „Rycerze Wiosny”, „Galera”) i w klatce gości (WIDZEW)
 rozwijane od dołu przy wejściu drużyn, flagowisko biało-czerwono-białych chorągiewek na tyczkach, wieczorem

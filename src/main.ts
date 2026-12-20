@@ -10,6 +10,7 @@ import { CornerFlags } from './cornerFlags';
 import { Fans } from './fans';
 import { Crowd } from './crowd';
 import { CrowdAudio } from './crowdAudio';
+import { Commentary } from './commentary';
 import { Tifo } from './tifo';
 import { loadPrivateAsset, privateVariant } from './private';
 import { GpuTimer } from './gpuTimer';
@@ -744,7 +745,7 @@ const team = new Team(scene, lighting, loader);
 // dźwięk trybun: w meczu (src/match.ts) i w zwiedzaniu przy widocznych kibicach
 const crowdAudio = new CrowdAudio(ambience);
 const _tourDir = new THREE.Vector3();
-const match = new Match(scene, lighting, loader, camera, new Sfx(ambience), keys, pad, crowd, crowdAudio, tifo);
+const match = new Match(scene, lighting, loader, camera, new Sfx(ambience), keys, pad, crowd, crowdAudio, tifo, new Commentary(ambience));
 const fillBar = document.getElementById('progress-fill');
 const statusText = document.getElementById('loading-status');
 const loadingOverlay = document.getElementById('loading');

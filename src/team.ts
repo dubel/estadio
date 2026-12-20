@@ -170,7 +170,9 @@ export class Player {
     a.enabled = true;
     a.setEffectiveWeight(1);   // waga mogła zostać ułamkowa po restore() z powtórki; reset() jej nie przywraca
     a.play();
-    if (this.current && this.current !== a && this.current.isRunning()) this.current.crossFadeTo(a, fade, false);
+    // poprzedni klip wygaszany także wtedy, gdy stoi zatrzymany na ostatniej klatce (clampWhenFinished: parada,
+    // upadek) — inaczej zostaje w mikserze z wagą 1 i uśrednia się z nowym (zawodnik do pasa w murawie)
+    if (this.current && this.current !== a) this.current.crossFadeTo(a, fade, false);
     else if (fade > 0) a.fadeIn(fade);
     this.current = a;
     this.currentName = name;
