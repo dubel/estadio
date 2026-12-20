@@ -93,9 +93,12 @@ export class Ambience {
   muted = false;
 
   constructor() {
-    const start = () => this.start();
-    window.addEventListener('pointerdown', start, { once: true });
-    window.addEventListener('keydown', start, { once: true });
+    // kontekst powstaje przy pierwszym geście; przeglądarka potrafi go potem wstrzymać (karta w tle, polityka
+    // autoodtwarzania, zmiana urządzenia wyjściowego) — każdy kolejny gest go wznawia
+    const start = () => { this.start(); if (this.ctx?.state === 'suspended') void this.ctx.resume(); };
+    window.addEventListener('pointerdown', start);
+    window.addEventListener('keydown', start);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && this.ctx?.state === 'suspended') void this.ctx.resume(); });
   }
 
   private start() {

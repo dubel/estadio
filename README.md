@@ -81,7 +81,8 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
   | bieg / sprint | WASD / Shift | lewa gałka / RT |
   | podanie po ziemi; bez piłki: pressing (trzymane) | PPM | A |
   | strzał (przytrzymaj: siła); bez piłki: odbiór przy rywalu z piłką, główka (strzał) do lecącej piłki, inaczej przepchnięcie | LPM | B |
-  | osłona piłki plecami do rywala (z piłką), krycie bokiem bez sprintu (bez piłki) | lewy Alt (trzymany) | LT |
+  | z piłką (kamera akcji / telewizyjna): prawa gałka do przodu — pchnięcie piłki i dobiegnięcie, w bok — zwód (krok odstawny, rywal obok daje się nabrać), do tyłu — cofnięcie piłki podeszwą z obrotem | — | prawa gałka do końca |
+  | nisko na nogach: z piłką osłona plecami do rywala (stojąc odebrać prawie się nie da), bez piłki krycie bokiem | lewy Alt (trzymany) | LT |
   | główka do lecącej piłki: zgranie do partnera / wybicie | PPM / F | A / X |
   | strzał techniczny (wolniejszy, podkręcony do środka bramki) | G | RB + B |
   | mocne podanie po ziemi | C | RB + A |
@@ -184,9 +185,17 @@ od bramki, rzut wolny, karny, gol, przerwa, koniec (zegar 6×). Rożny i rzut wo
 rywal rozpoczynającego czeka na swojej połowie poza kołem środkowym, aż piłka ruszy ze środka; gdy rozpoczyna ŁKS,
 sterowanie przechodzi na zawodnika przy piłce. Bramkarza z piłką w rękach nikt nie atakuje (rywale stoją 6 m dalej). Podanie po
 ziemi jest lekko dociągane pod nogę adresata (ostatnie 2 m), adresat i zawodnik bez rywala w pobliżu przyjmują piłkę
-z nieco dalszego zasięgu, a piłka dotacza się wtedy do stopy. Przy prowadzeniu dotknięcie tylko w zasięgu wypadu nogi
-(bez obiegania zawodnika po łuku). Odbiór w trakcie zamachu do podania lub strzału prawie się nie udaje; strzały z daleka
-mają większy rozrzut, a bramkarz pewniej je broni. Rzut wolny: wykonawca od razu przy piłce, mur na 9,15 m, partnerzy
+z nieco dalszego zasięgu, a piłka dotacza się wtedy do stopy. Przy prowadzeniu (chód, bieg, sprint, obroty) piłki się nie traci —
+tracą ją tylko podanie, strzał, rywal i pchnięcie; dotknięcie w zasięgu wypadu nogi, wolno i w obrotach piłka przy
+nodze. Atak skrzydłem: skrzydłowy AI biegnie do linii końcowej i dośrodkowuje, napastnicy wbiegają na bliższy i dalszy
+słupek, pomocnik na 11.–14. metr; dośrodkowanie gracza (X / F z tercji rywala przy linii bocznej) leci na głowę
+najlepiej ustawionego partnera; główka napastnika w polu karnym wygrywa częściej pojedynek, idzie w róg z dala od
+bramkarza i trudniej ją obronić. W ataku cała drużyna podłącza się szybciej i wyżej (boczni obrońcy dobiegają
+skrzydłem, wyżej przy wyższym pressingu). Wyrzucony z boiska schodzi do tunelu. Odbiór w trakcie zamachu do podania lub strzału prawie się nie udaje, a świeżo zagranej piłki
+rywal stojący przy podającym nie zbiera z nogi (może ją najwyżej zablokować ciałem). Podanie po ziemi (A / PPM): krótszy
+zamach, siła dobrana do odległości, adresat w kierunku celowania z wolną linią podania (krótkie rozegranie od tyłu); strzały z daleka
+mają większy rozrzut, a bramkarz pewniej je broni. Rzut wolny: wykonawca od razu przy piłce i (gdy wykonuje gracz, także przy rożnym) przyklejony za nią — gałka
+albo spojrzenie obraca go wokół piłki; mur na 9,15 m, partnerzy
 wychodzą do krótkiego podania i wbiegają w pole karne; przy ładowaniu strzału i stałym fragmencie strzałka na murawie
 pokazuje kierunek (długość i kolor z siły). Przy wyrzucie z autu i stałym fragmencie wykonawca jest chroniony (rywal trzyma dystans, nie wolno
 go wślizgiem); świeżo wygrana piłka po wślizgu albo kiwce zostaje przy nodze zwycięzcy.

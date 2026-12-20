@@ -58,6 +58,7 @@ export interface Intent {
   slide: boolean;               // Q
   jump: boolean;                // Spacja
   shield: boolean;              // trzymane LT / lewy Alt: z piłką osłona (plecami do rywala), bez — krycie bokiem (jockey)
+  knock: THREE.Vector3 | null;  // pchnięcie piłki przed siebie (prawa gałka w kamerze akcji / telewizyjnej): kierunek
 }
 
 const FP_FOV = 82;
@@ -79,7 +80,7 @@ export class FirstPerson {
   control = false;
   readonly intent: Intent = {
     move: new THREE.Vector3(), sprint: false, shoot: null, pass: false, press: false, lob: false, through: false,
-    driven: false, lofted: false, finesse: false, shove: false, slide: false, jump: false, shield: false
+    driven: false, lofted: false, finesse: false, shove: false, slide: false, jump: false, shield: false, knock: null
   };
   /** naładowanie strzału 0..1 (LPM / B wciśnięty) */
   charge = 0;
@@ -95,6 +96,7 @@ export class FirstPerson {
   private bodyYawPrev = 0;
   private shoveT = -1;
   private shieldHeld = false;
+  private knockArmed = false;
   private t = 0;
   private idleLook = 0;
   private savedNear = 0.2;
@@ -237,6 +239,16 @@ export class FirstPerson {
     i.sprint = (input.sprint || pad.sprint > 0.3) && (this.mode === 'fp' ? f > 0 : i.move.lengthSq() > 0.25);
     i.press = this.pressHeld || pad.down(BTN.A);
     i.shield = this.shieldHeld || (pad.connected && pad.down(BTN.LT));
+    // prawa gałka w kamerach z boku (tam nie obraca widoku): wychylenie do końca = pchnięcie piłki w tę stronę
+    const lk = Math.hypot(pad.look.x, pad.look.y);
+    if (pad.connected && isSideCam(this.mode) && lk > 0.8 && !this.knockArmed) {
+      this.knockArmed = true;
+      const ff = -pad.look.y / lk, rr = pad.look.x / lk;
+      i.knock = new THREE.Vector3(-Math.sin(y) * ff + Math.cos(y) * rr, 0, -Math.cos(y) * ff - Math.sin(y) * rr).normalize();
+    } else {
+      i.knock = null;
+      if (lk < 0.4) this.knockArmed = false;
+    }
     i.pass = this.queued.pass;
     i.lob = this.queued.lob;
     i.through = this.queued.through;
@@ -250,6 +262,7 @@ export class FirstPerson {
     if (!this.control) {
       i.shoot = null;
       i.pass = i.lob = i.through = i.shove = i.slide = i.jump = i.press = i.shield = false;
+      i.knock = null;
       this.charging = false;
       this.charge = 0;
     }

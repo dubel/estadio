@@ -79,7 +79,7 @@ export interface ActOpts {
 }
 
 type BoneName = 'toeR' | 'toeL' | 'head' | 'handL' | 'handR' | 'armL' | 'armR' | 'foreL' | 'foreR' | 'spine'
-  | 'thighR' | 'thighL' | 'calfR' | 'calfL' | 'footR' | 'footL' | 'neck';
+  | 'thighR' | 'thighL' | 'calfR' | 'calfL' | 'footR' | 'footL' | 'neck' | 'hips';
 
 /** cel IK: stopa (czubek buta) albo głowa do piłki */
 export type IkBone = 'toeR' | 'toeL' | 'head';
@@ -142,7 +142,8 @@ export class Player {
       armL: find(/L_Upper_?arm(_\d+)?$/i), armR: find(/R_Upper_?arm(_\d+)?$/i),
       foreL: find(/L_Forearm(_\d+)?$/i), foreR: find(/R_Forearm(_\d+)?$/i), spine: find(/Spine0?2(_\d+)?$/),
       thighR: find(/R_Thigh(_\d+)?$/), thighL: find(/L_Thigh(_\d+)?$/), calfR: find(/R_Calf(_\d+)?$/), calfL: find(/L_Calf(_\d+)?$/),
-      footR: find(/R_Foot(_\d+)?$/), footL: find(/L_Foot(_\d+)?$/), neck: find(/NeckTwist01(_\d+)?$/)
+      footR: find(/R_Foot(_\d+)?$/), footL: find(/L_Foot(_\d+)?$/), neck: find(/NeckTwist01(_\d+)?$/),
+      hips: find(/_Hip(_\d+)?$/)
     };
   }
 
@@ -251,6 +252,35 @@ export class Player {
   private pulse: { bone: IkBone; target: THREE.Vector3; t: number; dur: number } | null = null;
   private readonly ikFrozen = new THREE.Vector3();
   private ikHeld = false;
+
+  /** niska pozycja 0..1 (osłona piłki, krycie): ustawiana co klatkę przez mecz, wygładzana */
+  crouch = 0;
+  private crouchW = 0;
+
+  /**
+   * niska pozycja po mikserze: biodra niżej o kilkanaście cm, stopy zostają w miejscu z klipu (IK nóg: kolana się
+   * uginają), tułów pochylony do przodu
+   */
+  private lowStance(w: number) {
+    this.root.updateMatrixWorld(true);
+    const tR = this.bone('toeR', _ik[6]).clone(), tL = this.bone('toeL', _ik[7]).clone();
+    const hip = this.bones.hips;
+    const wp = hip.getWorldPosition(_ik[0]);
+    wp.y -= 0.24 * w;
+    hip.parent!.worldToLocal(wp);
+    hip.position.copy(wp);
+    hip.updateMatrixWorld(true);
+    legIk(this, 1, tR, w);
+    this.root.updateMatrixWorld(true);
+    legIk(this, -1, tL, w);
+    const right = _ik[1].set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    rotateWorld(this.bones.spine, _ikq.setFromAxisAngle(right, -0.4 * w));
+    this.bones.spine.updateMatrixWorld(true);
+    // ręce rozłożone w bok i w dół: odgradzanie rywala od piłki
+    for (const side of [1, -1] as const) {
+      aimArm(this, side, _ik[2].copy(right).multiplyScalar(side * 0.75).add(_ik[3].set(0, -0.65, 0)).normalize(), 0.55 * w);
+    }
+  }
 
   /** dotknięcie piłki stopą bliższą piłce (prowadzenie, przyjęcie): stopa sięga do `at` przez `dur` s */
   touch(at: THREE.Vector3, dur = 0.24) {
@@ -362,6 +392,8 @@ export class Player {
     }
     this.root.rotation.y = this.yaw;
     this.mixer.update(dt);
+    this.crouchW += (this.crouch - this.crouchW) * Math.min(1, dt * 7);
+    if (this.crouchW > 0.01) this.lowStance(this.crouchW);
     this.applyIk(dt);
     if (this.headHidden) this.collapseHead();
     this.post?.(dt);
