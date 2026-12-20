@@ -14,6 +14,24 @@ async function decrypt(buf: ArrayBuffer, password: string): Promise<ArrayBuffer>
   return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, bytes.slice(28));
 }
 
+/** Tryb lokalnych testów (`make dev-run`): pełny pakiet bez `?sv`, hasło z serwera deweloperskiego (vite.config.ts) */
+const SV_DEV = import.meta.env.DEV && import.meta.env.VITE_SV_DEV === '1';
+
+/** Prywatny wariant: `?sv` w adresie albo `make dev-run` */
+export function privateVariant() {
+  return SV_DEV || new URLSearchParams(location.search).has('sv');
+}
+
+async function devPassword(): Promise<string | null> {
+  if (!SV_DEV) return null;
+  try {
+    const res = await fetch('/__sv-dev', { cache: 'no-store' });
+    return res.ok ? (await res.text()).trim() || null : null;
+  } catch {
+    return null;
+  }
+}
+
 function storedPassword(): string | null {
   try {
     return localStorage.getItem(STORAGE_KEY);
@@ -27,7 +45,7 @@ export async function loadPrivateAsset(url: string): Promise<ArrayBuffer | null>
   const res = await fetch(url);
   if (!res.ok) return null;
   const buf = await res.arrayBuffer();
-  let password = storedPassword();
+  let password = (await devPassword()) ?? storedPassword();
   for (let attempt = 0; attempt < 3; attempt++) {
     if (!password) password = window.prompt('Hasło do prywatnego wariantu (?sv):');
     if (!password) return null;

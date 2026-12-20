@@ -11,7 +11,7 @@ import { Fans } from './fans';
 import { Crowd } from './crowd';
 import { CrowdAudio } from './crowdAudio';
 import { Tifo } from './tifo';
-import { loadPrivateAsset } from './private';
+import { loadPrivateAsset, privateVariant } from './private';
 import { GpuTimer } from './gpuTimer';
 import { AdaptiveScale } from './quality';
 import { Team } from './team';
@@ -861,7 +861,7 @@ async function loadSurroundings() {
   // ?sv: prywatny wariant z teksturami ze Street View, tylko zaszyfrowany (src/private.ts, docs/otoczenie.md);
   // bez hasła albo przy złym haśle zwykłe otoczenie
   let gltf: GLTF | null = null;
-  if (new URLSearchParams(location.search).has('sv')) {
+  if (privateVariant()) {
     const plain = await loadPrivateAsset('assets/okolica_sv.enc');
     if (plain) gltf = await loader.parseAsync(plain, '');
   }

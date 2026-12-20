@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Ambience } from './ambience';
-import { loadPrivateAsset, unpackBundle } from './private';
+import { loadPrivateAsset, privateVariant, unpackBundle } from './private';
 
 /**
  * Dźwięk trybun w meczu (WebAudio, kontekst z src/ambience.ts):
@@ -220,7 +220,7 @@ export class CrowdAudio {
     this.loading ??= (async () => {
       const [lks, widzew, aaa, uuu] = await Promise.all([lksChant(), widzewChant(), roar('a', 4), roar('u', 1.6)]);
       this.buffers = { lks, widzew, aaa, uuu };
-      if (new URLSearchParams(location.search).has('sv')) {
+      if (privateVariant()) {
         const plain = await loadPrivateAsset('assets/doping_sv.enc');
         const b = plain && unpackBundle(plain);
         if (b && b.has('doping.json')) {

@@ -53,8 +53,9 @@ Wymiary, kalibracja ortofotomapy, mapa zdjęć archiwalnych i otwarte pytania: [
 # Instalacja zależności
 npm install
 
-# Uruchomienie serwera deweloperskiego
-npm run dev
+# Uruchomienie serwera deweloperskiego (http://localhost:3000)
+make run        # wariant publiczny; prywatny przez ?sv i hasło
+make dev-run    # pełny pakiet bez ?sv i bez hasła (zdjecia/demo/HASLO.txt, tylko localhost)
 ```
 
 Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
