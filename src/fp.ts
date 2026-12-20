@@ -20,15 +20,26 @@ export interface Input {
   forward: boolean; backward: boolean; left: boolean; right: boolean; sprint: boolean;
 }
 
-export type CameraMode = 'fp' | 'follow' | 'tv';
-export const CAMERA_MODES: CameraMode[] = ['fp', 'follow', 'tv'];
-export const CAMERA_LABEL: Record<CameraMode, string> = { fp: 'z oczu', follow: 'za zawodnikiem', tv: 'telewizyjna' };
+export type CameraMode = 'action' | 'fp' | 'follow' | 'tv';
+export const CAMERA_MODES: CameraMode[] = ['action', 'fp', 'follow', 'tv'];
+export const CAMERA_LABEL: Record<CameraMode, string> = { action: 'akcja', fp: 'z oczu', follow: 'za zawodnikiem', tv: 'telewizyjna' };
+/** kamery z boku boiska (telewizyjna, akcja): bez celowania, ruch względem kamery, sterowanie przechodzi na przejmującego */
+export const isSideCam = (m: CameraMode) => m === 'tv' || m === 'action';
 
 /** wysokości kamery telewizyjnej: położenie na trybunie głównej (x, y) i ogniskowa (pionowe pole widzenia) */
 export const TV_HEIGHTS = [
   { label: 'niska', x: -50, y: 10, fov: 38 },
   { label: 'średnia', x: -60, y: 19, fov: 34 },
   { label: 'wysoka', x: -64, y: 34, fov: 38 }
+];
+/**
+ * kamera „akcja”: jak z masztu po stronie trybuny głównej, ale blisko akcji (kilku najbliższych zawodników w kadrze):
+ * odległość od punktu skupienia w poziomie, wysokość, pole widzenia; wysokość wybierana jak w telewizyjnej
+ */
+export const ACTION_HEIGHTS = [
+  { label: 'blisko', d: 19, y: 9, fov: 38 },
+  { label: 'średnio', d: 25, y: 13, fov: 36 },
+  { label: 'dalej', d: 33, y: 18, fov: 36 }
 ];
 
 /** zamiary gracza w tej klatce (wykonuje je mecz, zależnie od tego, czy gracz ma piłkę) */
@@ -138,7 +149,7 @@ export class FirstPerson {
     if (m === this.mode) return;
     this.mode = m;
     this.placed = false;
-    if (m !== 'tv') this.pitch = m === 'fp' ? -0.15 : -0.25;
+    if (!isSideCam(m)) this.pitch = m === 'fp' ? -0.15 : -0.25;
     this.applyMode();
   }
 
@@ -154,13 +165,13 @@ export class FirstPerson {
     const fp = this.mode === 'fp';
     this.player?.hideHead(fp);
     this.camera.near = fp ? 0.06 : 0.2;
-    this.camera.fov = fp ? FP_FOV : this.mode === 'follow' ? 62 : TV_HEIGHTS[this.tvHeight].fov;
+    this.camera.fov = fp ? FP_FOV : this.mode === 'follow' ? 62 : this.mode === 'action' ? ACTION_HEIGHTS[this.tvHeight].fov : TV_HEIGHTS[this.tvHeight].fov;
     this.camera.updateProjectionMatrix();
   }
 
   // --- wejście ---
   look(dx: number, dy: number) {
-    if (this.mode === 'tv') return;
+    if (isSideCam(this.mode)) return;
     this.yaw -= dx * 0.0022;
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0022, this.mode === 'fp' ? -1.35 : -1.0, this.mode === 'fp' ? 1.25 : 0.2);
     this.idleLook = 0;
@@ -204,7 +215,7 @@ export class FirstPerson {
     const i = this.intent;
     // pad: prawa gałka rozgląda się, B ładuje strzał, A/X/Y zbocza
     if (pad.connected) {
-      if (this.mode !== 'tv' && (pad.look.x || pad.look.y)) {
+      if (!isSideCam(this.mode) && (pad.look.x || pad.look.y)) {
         this.yaw -= pad.look.x * 2.6 * dt;
         this.pitch = THREE.MathUtils.clamp(this.pitch - pad.look.y * 1.8 * dt, this.mode === 'fp' ? -1.35 : -1.0, this.mode === 'fp' ? 1.25 : 0.2);
         this.idleLook = 0;
@@ -249,7 +260,7 @@ export class FirstPerson {
 
   /** yaw, względem którego liczony jest ruch (kamera) */
   get moveYaw() {
-    if (this.mode !== 'tv') return this.yaw;
+    if (!isSideCam(this.mode)) return this.yaw;
     const c = this.camera.position;
     return Math.atan2(-(this.focusNow.x - c.x), -(this.focusNow.z - c.z));
   }
@@ -260,7 +271,7 @@ export class FirstPerson {
   }
 
   /** celowanie z kamery (z oczu, za zawodnikiem); telewizyjna: brak — mecz celuje kierunkiem ruchu */
-  get aims() { return this.mode !== 'tv'; }
+  get aims() { return !isSideCam(this.mode); }
 
   /** yaw tułowia: z oczu patrzy tam, gdzie kamera; inne kamery: w stronę ruchu (null) */
   get bodyYaw(): number | null { return this.mode === 'fp' ? this.yaw + Math.PI : null; }
@@ -275,7 +286,7 @@ export class FirstPerson {
     const v = _v.copy(p).project(c);
     const inFront = v.z < 1;
     if (inFront && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.94) {
-      if (dist < (this.mode === 'tv' ? 1e9 : 22)) return null;
+      if (dist < (isSideCam(this.mode) ? 1e9 : 22)) return null;
       const a = _w.copy(p).setY(p.y + 0.6).project(c);
       return { x: (a.x + 1) / 2, y: (1 - a.y) / 2, angle: 0, far: true };
     }
@@ -319,6 +330,7 @@ export class FirstPerson {
     const cam = this.camera;
     if (this.mode === 'fp') this.eyes(p, dt, s, n);
     else if (this.mode === 'follow') this.behind(p, dt);
+    else if (this.mode === 'action') this.action(dt);
     else this.broadcast(dt);
     if (this.mode !== 'fp') {
       cam.position.x += n(1) * s * 0.08;
@@ -379,8 +391,8 @@ export class FirstPerson {
   /** wysokość kamery telewizyjnej o krok (+1 wyżej, −1 niżej); zwraca nazwę */
   setTvHeight(i: number) {
     this.tvHeight = THREE.MathUtils.clamp(i, 0, TV_HEIGHTS.length - 1);
-    if (this.mode === 'tv') { this.camera.fov = TV_HEIGHTS[this.tvHeight].fov; this.camera.updateProjectionMatrix(); }
-    return TV_HEIGHTS[this.tvHeight].label;
+    if (isSideCam(this.mode)) this.applyMode();
+    return (this.mode === 'action' ? ACTION_HEIGHTS : TV_HEIGHTS)[this.tvHeight].label;
   }
 
   /** telewizyjna: z trybuny głównej (zachód), jedzie wzdłuż boiska za piłką; wysokość z TV_HEIGHTS */
@@ -394,6 +406,34 @@ export class FirstPerson {
     cam.position.copy(this.cam);
     cam.lookAt(f.x * 0.85, 0, f.z);
   }
+
+  /**
+   * akcja: z boku od trybuny głównej (−x), kilkanaście–kilkadziesiąt metrów od piłki, wyżej niż zawodnicy; jedzie za
+   * akcją z opóźnieniem (bez szarpania przy podaniach), lekko wyprzedza kierunek gry. We wstępie (zawodnicy w tunelu
+   * i za linią boczną) jak telewizyjna.
+   */
+  private action(dt: number) {
+    const f = this.focusNow;
+    const h = ACTION_HEIGHTS[this.tvHeight];
+    if (f.x < -38) {
+      // wstęp: drużyny w tunelu i przy wylocie — z murawy na wylot tunelu harmonijkowego
+      const pos = _w.set(-27, 4.5, THREE.MathUtils.clamp(f.z, -20, 20) + 13);
+      if (!this.placed) { this.cam.copy(pos); this.actionLook.set(-45, 1.3, f.z); this.placed = true; }
+      this.cam.lerp(pos, 1 - Math.exp(-dt * 2));
+      this.actionLook.lerp(_s.set(Math.max(f.x, -47), 1.3, f.z), 1 - Math.exp(-dt * 3));
+      this.camera.position.copy(this.cam);
+      this.camera.lookAt(this.actionLook);
+      return;
+    }
+    const pos = _w.set(Math.max(f.x - h.d, -62), h.y, THREE.MathUtils.clamp(f.z * 0.92, -48, 48));
+    if (!this.placed) { this.cam.copy(pos); this.focusNow.copy(this.focus); this.actionLook.copy(this.focus); this.placed = true; }
+    this.cam.lerp(pos, 1 - Math.exp(-dt * 2.2));
+    this.actionLook.lerp(f, 1 - Math.exp(-dt * 3.5));
+    const cam = this.camera;
+    cam.position.copy(this.cam);
+    cam.lookAt(this.actionLook.x + 2, 0.6, this.actionLook.z);
+  }
+  private readonly actionLook = new THREE.Vector3();
 
   /**
    * ręce po mikserze: w biegu zamach ramion mocniej do przodu i łokcie bardziej zgięte (dłonie wchodzą w kadr),

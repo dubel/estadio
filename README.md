@@ -91,9 +91,9 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
   | prostopadła górą (nad obrońcami; z RB mocna) | T | LB + Y |
   | przepchnięcie / wślizg / główka wprost | E / Q / Spacja | — |
   | rozglądanie (z oczu), obrót kamery (za zawodnikiem) | mysz | prawa gałka |
-  | kamera: z oczu → za zawodnikiem → telewizyjna | V | View |
+  | kamera: akcja (domyślna) → z oczu → za zawodnikiem → telewizyjna | V | View |
   | zmiana zawodnika (kamera telewizyjna, bez piłki): partner najbliżej piłki | Tab | LB |
-  | wysokość kamery telewizyjnej: niska / średnia / wysoka | Z | krzyżak ↑ ↓ |
+  | odległość kamery akcji / wysokość telewizyjnej: trzy stopnie | Z | krzyżak ↑ ↓ |
   | pressing drużyny: niski / średni / wysoki | ← → | krzyżak ← → |
   | bramkarz z piłką w rękach (sterowanie przechodzi na niego po chwycie): rzut ręką / wykop, ruch w polu karnym | PPM / F, LPM | A / X, B |
   | pauza | Esc | Menu |
@@ -183,7 +183,12 @@ górnej piłki biegnie się w miejsce, gdzie spadnie), bramkarz; aut, rożny (at
 od bramki, rzut wolny, karny, gol, przerwa, koniec (zegar 6×). Rożny i rzut wolny ŁKS wykonuje gracz. Przy rozpoczęciu
 rywal rozpoczynającego czeka na swojej połowie poza kołem środkowym, aż piłka ruszy ze środka; gdy rozpoczyna ŁKS,
 sterowanie przechodzi na zawodnika przy piłce. Bramkarza z piłką w rękach nikt nie atakuje (rywale stoją 6 m dalej). Podanie po
-ziemi jest dociągane pod nogę adresata, a adresat i zawodnik bez rywala w pobliżu przyjmują piłkę z dalszego zasięgu. Przy wyrzucie z autu i stałym fragmencie wykonawca jest chroniony (rywal trzyma dystans, nie wolno
+ziemi jest lekko dociągane pod nogę adresata (ostatnie 2 m), adresat i zawodnik bez rywala w pobliżu przyjmują piłkę
+z nieco dalszego zasięgu, a piłka dotacza się wtedy do stopy. Przy prowadzeniu dotknięcie tylko w zasięgu wypadu nogi
+(bez obiegania zawodnika po łuku). Odbiór w trakcie zamachu do podania lub strzału prawie się nie udaje; strzały z daleka
+mają większy rozrzut, a bramkarz pewniej je broni. Rzut wolny: wykonawca od razu przy piłce, mur na 9,15 m, partnerzy
+wychodzą do krótkiego podania i wbiegają w pole karne; przy ładowaniu strzału i stałym fragmencie strzałka na murawie
+pokazuje kierunek (długość i kolor z siły). Przy wyrzucie z autu i stałym fragmencie wykonawca jest chroniony (rywal trzyma dystans, nie wolno
 go wślizgiem); świeżo wygrana piłka po wślizgu albo kiwce zostaje przy nodze zwycięzcy.
 
 Sędziowie (`Officials` w `src/team.ts`): główny w koszulce w fioletowo-czarne pionowe paski z naszywką PZPN
@@ -197,8 +202,9 @@ kamera na sędziego unoszącego kartkę, ukarany się złości, koledzy protestu
 chorągiewki rożnej i się cieszy, dobiegają koledzy, potem powtórka z 9 s (taśma 30 Hz: pozycje, klatki mikserów,
 piłka) w zwolnieniu z kamery telewizyjnej.
 Dźwięki syntetyzowane (`src/sfx.ts`): gwizdek z kulką, uderzenia, kroki (korki na betonie tunelu z pogłosem), słupek,
-siatka, zderzenia, wślizg po trawie, oddech zmęczonego zawodnika. Kamery za zawodnikiem (orbita, wraca za plecy biegnącego) i
-telewizyjna (z trybuny głównej, jedzie za piłką); pad przez Gamepad API (`src/gamepad.ts`), menu obsługiwane padem
+siatka, zderzenia, wślizg po trawie, oddech zmęczonego zawodnika. Kamery: akcji (domyślna; z boku od trybuny głównej, 19–33 m od piłki,
+kilku najbliższych zawodników w kadrze, jedzie za akcją z opóźnieniem; we wstępie na wylot tunelu), za zawodnikiem
+(orbita, wraca za plecy biegnącego) i telewizyjna (z trybuny głównej, jedzie za piłką); pad przez Gamepad API (`src/gamepad.ts`), menu obsługiwane padem
 (`src/menu.ts`). Tempo: biegi 0,9 pełnej prędkości. Klipy Mixamo meczu: chód, sprint, krok odstawny, bieg tyłem, strzał
 w biegu i z miejsca, główka, wślizg, upadki, wstawanie, reakcje na uderzenie, wyrzut z autu, parady, wykop, cieszynki
 (radość, pięść), złość, protest, wskazanie (sędzia).

@@ -256,6 +256,9 @@ export class Player {
   touch(at: THREE.Vector3, dur = 0.24) {
     this.root.updateMatrixWorld(true);
     const r = this.bone('toeR', _ik[0]).distanceToSquared(at), l = this.bone('toeL', _ik[1]).distanceToSquared(at);
+    // tylko drobna poprawka: piłka dalej niż ~35 cm od czubka buta (prowadzenie w biegu, piłka metr przed sobą)
+    // — noga zostaje z klipu; wyciąganie jej do piłki dawało w biegu sztywny, za długi krok
+    if (Math.min(r, l) > 0.35 * 0.35) return;
     this.pulse = { bone: r < l ? 'toeR' : 'toeL', target: at.clone(), t: 0, dur };
   }
 
@@ -517,7 +520,11 @@ export function legIk(p: Player, side: 1 | -1, target: THREE.Vector3, w: number)
   // cel kostki: cel czubka minus (czubek − kostka) z bieżącej pozy
   const T = _ik[4].copy(target).sub(E).add(C);
   const a = A.distanceTo(B), b = B.distanceTo(C);
-  const d = THREE.MathUtils.clamp(A.distanceTo(T), Math.abs(a - b) + 1e-3, (a + b) * 0.999);
+  // cel poza zasięgiem: IK wygasa zamiast prostować nogę na sztywno (noga jak szczudło)
+  const reachK = THREE.MathUtils.clamp(1 - (A.distanceTo(T) - (a + b) * 0.93) / ((a + b) * 0.07), 0, 1);
+  w *= reachK;
+  if (w < 0.01) return;
+  const d = THREE.MathUtils.clamp(A.distanceTo(T), Math.abs(a - b) + 1e-3, (a + b) * 0.97);
   // kolano: kąt wewnętrzny w B
   const BA = _ik[5].subVectors(A, B).normalize(), BC = _ik[6].subVectors(C, B).normalize();
   const cur = Math.acos(THREE.MathUtils.clamp(BA.dot(BC), -1, 1));

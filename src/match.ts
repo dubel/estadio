@@ -3,7 +3,7 @@ import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Lighting } from './lighting';
 import { Team, Officials, type Player, type Contact, type ActOpts } from './team';
 import { Ball, BALL_R, GOAL, PITCH, makeBall } from './ball';
-import { FirstPerson, CAMERA_LABEL, TV_HEIGHTS, type CameraMode, type Input } from './fp';
+import { FirstPerson, CAMERA_LABEL, TV_HEIGHTS, isSideCam, type CameraMode, type Input } from './fp';
 import type { Pad } from './gamepad';
 import type { Sfx } from './sfx';
 import { MatchHud } from './matchHud';
@@ -100,6 +100,26 @@ export class Match {
   /** drużyna, która czeka na swojej połowie do pierwszego zagrania ze środka */
   private kickoffWait: Team | null = null;
   private kickoffT = 0;
+  /** strzałka na murawie: kierunek strzału przy ładowaniu i przy stałym fragmencie gracza */
+  private readonly aimArrow: THREE.Mesh;
+  private updateAimArrow() {
+    const u = this.user, a = this.aimArrow;
+    const r = this.restart;
+    const setPiece = !!r && !r.taken && r.taker === u && r.type !== 'throw';
+    const charging = this.fp.charge > 0 && (this.owner === u || this.inReach(u)) && !this.ball.held;
+    a.visible = (this.phase === 'play' || this.phase === 'dead') && (setPiece || charging) && this.keeperHold !== u;
+    if (!a.visible) return;
+    const dir = this.aimDir(_v);
+    const k = this.fp.charge;
+    const len = 3 + 9 * k;
+    a.position.copy(u.pos).addScaledVector(dir, 0.7).setY(0.04);
+    a.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
+    a.scale.set(1, 1, len);
+    (a.material as THREE.MeshBasicMaterial).color.setRGB(1, 0.88 - 0.6 * k, 0.3 - 0.25 * k);
+  }
+
+  /** odległość od bramki przy ostatnim strzale (m): z daleka bramkarz ma więcej czasu */
+  private shotDist = 0;
   /** drużyna, której akcję pod polem karnym komentator już zapowiedział */
   private danger: Team | null = null;
   /** bramkarz czeka z paradą (s) */
@@ -124,6 +144,16 @@ export class Match {
     this.kickoffTeam = this.home;
     this.ball = makeBall();
     this.ball.mesh.visible = false;
+    // strzałka: trzon i grot w płaszczyźnie murawy, wzdłuż +z, długość 1 (skalowana)
+    const sh = new THREE.Shape();
+    // (szerokości w metrach: czytelna także z kamery telewizyjnej)
+    sh.moveTo(-0.22, 0); sh.lineTo(0.22, 0); sh.lineTo(0.22, 0.72); sh.lineTo(0.62, 0.68); sh.lineTo(0, 1);
+    sh.lineTo(-0.62, 0.68); sh.lineTo(-0.22, 0.72); sh.closePath();
+    const ag = new THREE.ShapeGeometry(sh).rotateX(Math.PI / 2);
+    this.aimArrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    this.aimArrow.visible = false;
+    this.aimArrow.renderOrder = 2;
+    scene.add(this.aimArrow);
     this.home.tracked.push(this.ball);
     scene.add(this.ball.mesh);
     this.fp = new FirstPerson(camera);
@@ -179,7 +209,7 @@ export class Match {
   /** Tab / LB: partner najbliżej piłki (z piłką: ten, kto ją ma) */
   switchNearest() {
     // (z piłką LB to modyfikator: prostopadła górą)
-    if (this.fp.mode !== 'tv' || !this.fp.control || this.owner === this.user) return;
+    if (!isSideCam(this.fp.mode) || !this.fp.control || this.owner === this.user) return;
     const b = this.ball.position;
     if (this.owner && this.teamOf(this.owner) === this.home && this.owner !== this.home.players[0]) { this.switchTo(this.owner); return; }
     let best: Player | null = null, bd = Infinity;
@@ -379,7 +409,7 @@ export class Match {
     let i = this.fp.tvHeight + d;
     if (wrap) i = (i + TV_HEIGHTS.length) % TV_HEIGHTS.length;
     const label = this.fp.setTvHeight(i);
-    if (this.fp.mode === 'tv') this.hud.say('Kamera telewizyjna', label, 1.2);
+    if (isSideCam(this.fp.mode)) this.hud.say(this.fp.mode === 'tv' ? 'Kamera telewizyjna' : 'Kamera akcji', label, 1.2);
     return label;
   }
 
@@ -423,6 +453,7 @@ export class Match {
       // przed gwizdkiem: można się rozejrzeć i podreptać w miejscu
       this.user.steer(new THREE.Vector3(), this.fp.bodyYaw ?? this.home.forwardYaw);
     }
+    this.updateAimArrow();
     const simDt = this.phase === 'replay' ? 0 : dt;
     this.home.update(simDt);
     this.refs.update(simDt, this.ball.position, [this.home, this.away], this.phase === 'play' || this.phase === 'dead');
@@ -551,6 +582,21 @@ export class Match {
 
   /** tempo (1/s) podprowadzania piłki do stopy przy uderzeniu (przed IK stóp: 14) */
   private kickPull = 3;
+  /** wykonawca stałego fragmentu stawiany od razu przy piłce: wstaje (po faulu leżał), bez odepchnięcia */
+  private resetTaker(p: Player, at: THREE.Vector3, yaw: number) {
+    const br = this.brains.get(p)!;
+    br.down = 0;
+    br.noTouch = 0;
+    p.cancel();
+    p.stop();
+    p.push.set(0, 0, 0);
+    p.pos.copy(at).setY(0);
+    p.vel.set(0, 0, 0);
+    p.yaw = yaw;
+    p.root.rotation.y = yaw;
+    p.play(p.idleClip, { fade: 0.15 });
+  }
+
   /** gracz osłania piłkę (LT): odbiór od tyłu trudniejszy */
   private shielding = false;
   private tackleCool = 0;
@@ -626,8 +672,10 @@ export class Match {
         if (!this.inReach(u, 1.3)) { this.sfx.whoosh(); return; }
         const speed = finesse ? 10 + 15 * power : 11 + 23 * power;
         const sprinting = flat(u.vel) > 5.5;
-        const err = (0.012 + 0.06 * Math.max(0, power - 0.85) / 0.15 + (sprinting ? 0.02 : 0)) * (finesse ? 0.5 : 1);
         const goalZ = -this.home.side * PITCH.halfL;
+        // rozrzut rośnie z odległością: z 40 m i dalej trafić w światło bramki jest trudno
+        const far = THREE.MathUtils.clamp((Math.hypot(this.ball.position.x, this.ball.position.z - goalZ) - 20) / 20, 0, 1.5);
+        const err = (0.012 + 0.06 * Math.max(0, power - 0.85) / 0.15 + (sprinting ? 0.02 : 0) + 0.035 * far) * (finesse ? 0.6 : 1);
         let v: THREE.Vector3;
         if (fp.mode === 'fp') {
           // z celownika; pod górę dodatkowo na opad piłki, patrząc w ziemię — strzał po ziemi
@@ -643,7 +691,7 @@ export class Match {
           if (finesse) x = -Math.sign(this.ball.position.x || 1) * 4.4;
           if (t > 0 && Math.abs(x) < 12) {
             const target = new THREE.Vector3(THREE.MathUtils.clamp(x, finesse ? -4.6 : -3.3, finesse ? 4.6 : 3.3) + rnd(-1, 1) * err * 20, 0, goalZ);
-            v = aimVelocity(this.ball.position, target, speed, (finesse ? 0.6 + 0.9 * power : 0.25 + 1.9 * power * power) + rnd(-0.3, 0.3));
+            v = aimVelocity(this.ball.position, target, speed, (finesse ? 0.6 + 0.9 * power : 0.25 + 1.9 * power * power) + rnd(-0.3, 0.3) + rnd(0, 1.4) * far);
           } else {
             const yaw = Math.atan2(dir.x, dir.z) + (Math.random() - 0.5) * 2 * err;
             v = new THREE.Vector3(Math.sin(yaw), 0.08 + 0.1 * power, Math.cos(yaw)).multiplyScalar(speed);
@@ -820,8 +868,9 @@ export class Match {
         const b = this.ball.position;
         _u.subVectors(b, p.pos).setY(0);
         if (_u.lengthSq() < 1e-4) _u.copy(p.forward);
-        // (za daleko na wypad nogi: bez IK, klip jak jest)
+        // (za daleko na wypad nogi: bez IK, klip jak jest; IK tylko poprawia stopę klipu o kilkadziesiąt cm)
         if (_u.length() > 1.6) return null;
+        if (contactWorld(p, this.teamOf(p).timing.kick[clip], _w).setY(b.y).distanceTo(b) > 0.45) return null;
         return out.copy(b).addScaledVector(_u.normalize(), -BALL_R * 0.8).setY(Math.max(0.05, b.y - 0.02));
       }
     };
@@ -904,6 +953,7 @@ export class Match {
     this.brains.get(p)!.noTouch = 0.35;
     this.sfx.kick(power, p === this.user ? null : this.ball.position);
     // strzał (nie podanie, wybicie, rożny) w stronę bramki rywala: kibice strzelającego w górę z pięściami
+    if (shot) this.shotDist = Math.hypot(this.ball.position.x, this.ball.position.z - Math.sign(v.z || 1) * PITCH.halfL);
     if (shot && Math.sign(v.z) === this.teamOf(p).attack) {
       this.commentary.say('strzal', 0.45);
       this.cheer(this.teamOf(p) === this.home ? 'home' : 'away', 'Cheer', 2.5);
@@ -931,7 +981,8 @@ export class Match {
         const tm = this.teamOf(o).timing.kick;
         const c = o.acting === 'SoccerPass' ? tm.SoccerPass : o.acting === 'ShotRun' ? tm.ShotRun : tm.GkDropKick;
         contactWorld(o, c, _v).setY(BALL_R);
-        b.position.lerp(_v, 1 - Math.exp(-dt * this.kickPull));
+        // (piłka daleko od stopy klipu: bez IK, więc podprowadzana szybciej, jak dawniej)
+        b.position.lerp(_v, 1 - Math.exp(-dt * (b.position.distanceTo(_v) > 0.45 ? 14 : this.kickPull)));
         b.vel.set(0, 0, 0);
         return;
       }
@@ -943,16 +994,22 @@ export class Match {
       const along = rel.dot(o.forward);
       const off = flat(_u.subVectors(b.position, _v));
       this.touchT -= dt;
-      if (b.position.y < BALL_R + 0.05 && (along < ahead - 0.08 || off > 0.45) && this.touchT <= 0) {
-        // dotknięcie: piłka wypuszczona przed siebie z prędkością trochę większą niż zawodnika
+      const reachable = rel.length() < 1.15 + 0.06 * sp;     // (zwrot w sprincie: piłka jeszcze w zasięgu wypadu)
+      // (piłka ucieka od zawodnika, np. przy zwrocie: dotknięcie od razu, bez czekania na rytm kroku)
+      const escaping = rel.lengthSq() > 0.25 && _w.subVectors(b.vel, o.vel).setY(0).dot(rel) / rel.length() > 2.5;
+      if (b.position.y < BALL_R + 0.05 && reachable && (along < ahead - 0.08 || off > 0.45) && (this.touchT <= 0 || escaping)) {
+        // dotknięcie (tylko w zasięgu nogi): piłka wypuszczona przed siebie z prędkością trochę większą niż zawodnika;
+        // korekta toru najwyżej 0,7 m, żeby piłka nie obiegała zawodnika po łuku
         const push = sp > 0.5 ? 1.12 + sp * 0.03 : 0;
-        _u.copy(o.vel).multiplyScalar(push).addScaledVector(_w.subVectors(_v, b.position).setY(0), 3.2);
+        const fix = _w.subVectors(_v, b.position).setY(0);
+        if (fix.length() > 0.7) fix.setLength(0.7);
+        _u.copy(o.vel).multiplyScalar(push).addScaledVector(fix, 3.2);
         o.touch(b.position, sp > 5 ? 0.2 : 0.26);              // (IK: stopa bliższa piłce rzeczywiście jej dotyka)
         b.kick(_u.setY(0));
         this.touchT = sp > 5 ? 0.42 : 0.3;
         this.sfx.touch(o === this.user ? null : b.position, 0.6 + sp / 10);
       }
-      if (flat(_u.subVectors(b.position, o.pos)) > 3) this.owner = null;
+      if (flat(_u.subVectors(b.position, o.pos)) > 2.2) this.owner = null;
       return;
     }
     if (this.phase === 'kickoff' || this.phase === 'goal') return;
@@ -966,9 +1023,9 @@ export class Match {
       _v.copy(r.pos).addScaledVector(r.forward, 0.35);
       const rel = _w.subVectors(_v, b.position).setY(0);
       const dist = rel.length(), sp = flat(b.vel);
-      if (dist < 3.2 && dist > 0.2 && sp > 1.5 && rel.dot(_u.copy(b.vel).setY(0)) / (dist * sp) > 0.55) {
+      if (dist < 2.0 && dist > 0.2 && sp > 1.5 && rel.dot(_u.copy(b.vel).setY(0)) / (dist * sp) > 0.7) {
         rel.multiplyScalar(sp / dist);
-        const k = 1 - Math.exp(-dt * 5);
+        const k = 1 - Math.exp(-dt * 2.5);
         b.vel.x += (rel.x - b.vel.x) * k;
         b.vel.z += (rel.z - b.vel.z) * k;
       }
@@ -985,7 +1042,10 @@ export class Match {
       if (d > 1.4) continue;
       const rival = this.nearestRival(p, b.position);
       const free = rival > 2.5;
-      const reach = this.receiver?.p === p ? (free ? 1.35 : 1.05) : free ? 1.05 : REACH;
+      let reach = this.receiver?.p === p ? (free ? 1.15 : 0.95) : free ? 0.9 : REACH;
+      // atakujący do 28 m od bramki rywala: dłuższa noga i pierwszeństwo przy wolnej piłce
+      const t = this.teamOf(p);
+      if (Math.hypot(b.position.x, b.position.z - t.attack * PITCH.halfL) < 28) reach *= 1.2;
       if (d < reach && d / reach < bestScore) { bestScore = d / reach; best = p; }
     }
     if (!best) return;
@@ -1006,13 +1066,14 @@ export class Match {
     }
     // przyjęcie (kamera telewizyjna: sterowanie przechodzi na partnera, który przejął piłkę)
     if (this.lastTouch !== best) { this.note(`${this.who(best)} przejmuje`); this.commentary.name(this.who(best)); }
-    if (this.fp.mode === 'tv' && this.teamOf(best) === this.home) this.switchTo(best);
+    if (isSideCam(this.fp.mode) && this.teamOf(best) === this.home) this.switchTo(best);
     this.receiver = null;
     this.owner = best;
     this.lastTouch = best;
     if (!best.busy) best.touch(b.position, 0.28);
     if (this.restart) this.restart.taken = true;
-    b.vel.copy(best.vel).multiplyScalar(0.8).setY(0);
+    // przyjęcie: piłka dostaje prędkość zawodnika i dotacza się do jego stopy (zamiast skręcać w miejscu)
+    b.vel.copy(best.vel).multiplyScalar(0.8).addScaledVector(_w.copy(best.pos).addScaledVector(best.forward, 0.45).sub(b.position).setY(0), 2.2).setY(0);
     this.touchT = 0.15;
     this.sfx.touch(best === this.user ? null : b.position, 0.8);
     const br = this.brains.get(best)!;
@@ -1418,21 +1479,24 @@ export class Match {
       if (d < bd) { bd = d; taker = p; }
     }
     if (userTakes && taker) {
-      if (this.fp.mode === 'tv') this.switchTo(taker);
+      if (isSideCam(this.fp.mode)) this.switchTo(taker);
       taker = this.user;
       // za piłką, przodem do boiska (rożny: w stronę pola karnego)
       const inward = new THREE.Vector3(-spot.x, 0, -spot.z * (type === 'corner' ? 0.85 : 1)).normalize();
       if (type === 'freekick') inward.set(0, 0, team.attack).lerp(_v.set(-spot.x, 0, -team.side * PITCH.halfL - spot.z).normalize(), 0.7).normalize();
-      taker.cancel();
-      taker.stop();
-      taker.pos.copy(spot).addScaledVector(inward, -0.9).setY(0);
-      taker.vel.set(0, 0, 0);
-      taker.yaw = Math.atan2(inward.x, inward.z);
+      this.resetTaker(taker, spot.clone().addScaledVector(inward, -0.9).setY(0), Math.atan2(inward.x, inward.z));
       this.fp.yaw = taker.yaw - Math.PI;
       this.fp.pitch = -0.1;
       this.hud.say(label, 'dla ŁKS — wykonujesz: podanie, dośrodkowanie albo strzał', 2.5);
     }
+    if (type === 'freekick' && taker && taker !== this.user) {
+      // (wykonawca AI też od razu za piłką; ustawienie jak w takeRestart: przodem do środka boiska)
+      const inward = new THREE.Vector3(-spot.x, 0, -spot.z).normalize();
+      if (inward.lengthSq() < 0.5) inward.set(0, 0, team.attack);
+      this.resetTaker(taker, spot.clone().addScaledVector(inward, -0.5), Math.atan2(inward.x, inward.z));
+    }
     this.restart = { type, team, spot, taker, taken: false };
+    this.fkOrder = null;
     this.cornerFor = type === 'corner' ? team : null;
     this.cornerT = 3;
     this.setPhase('dead');
@@ -1709,10 +1773,17 @@ export class Match {
           target = this.cornerSpot(team, i)!;
           const d = flat(_v.subVectors(target, p.pos));
           speed = d > 3 ? 5.6 : d * 1.6;
-        } else if (this.restart && !this.restart.taken && this.restart.team !== team && p.pos.distanceTo(this.restart.spot) < 5) {
-          // (rywale odchodzą od wykonawcy stałego fragmentu)
-          target = this.restart.spot.clone().add(_v.subVectors(p.pos, this.restart.spot).setY(0).setLength(5.5));
-          speed = 4;
+        } else if (this.restart && !this.restart.taken && this.restart.team === team && this.restart.type === 'freekick' && this.freekickSpot(team, p)) {
+          // rzut wolny własnej drużyny: pod polem karnym rywala wbiegają w pole karne, a jeden partner wychodzi do krótkiego
+          // podania; dalej od bramki dwóch najbliższych pokazuje się do gry
+          target = this.freekickSpot(team, p)!;
+          const d = flat(_v.subVectors(target, p.pos));
+          speed = d > 3 ? 5.6 : d * 1.6;
+        } else if (this.restart && !this.restart.taken && this.restart.team !== team && p.pos.distanceTo(this.restart.spot) < (this.restart.type === 'freekick' ? 9.15 : 5)) {
+          // (rywale odchodzą od wykonawcy stałego fragmentu; przy rzucie wolnym na 9,15 m)
+          const r = this.restart.type === 'freekick' ? 9.6 : 5.5;
+          target = this.restart.spot.clone().add(_v.subVectors(p.pos, this.restart.spot).setY(0).setLength(r));
+          speed = 4.5;
         } else {
           target = shift;
           // obrońcy i pomocnicy przy ataku rywala: między najbliższym rywalem a bramką
@@ -1752,6 +1823,31 @@ export class Match {
   /** rzut rożny w toku (od gwizdka do ok. 3 s po dośrodkowaniu): drużyna wykonująca */
   private cornerFor: Team | null = null;
   private cornerT = 0;
+
+  private fkOrder: Player[] | null = null;
+  /** rzut wolny drużyny `team`: dokąd biegnie partner `p` (null: zostaje w ustawieniu) */
+  private freekickSpot(team: Team, p: Player) {
+    const r = this.restart!;
+    if (p === r.taker || p === team.players[0] || this.sentOff.has(p)) return null;
+    const goalZ = team.attack * PITCH.halfL, inward = -team.attack;
+    const toGoal = Math.hypot(r.spot.x, r.spot.z - goalZ);
+    // (kolejność partnerów ustalona przy gwizdku: kto bliżej piłki, ten wychodzi do krótkiego podania)
+    this.fkOrder ??= team.players.filter((q) => q !== r.taker && q !== team.players[0] && !this.sentOff.has(q))
+      .sort((a, b) => a.pos.distanceTo(r.spot) - b.pos.distanceTo(r.spot));
+    const k = this.fkOrder.indexOf(p);
+    // krótkie opcje: obok wykonawcy, w bok od linii piłka–bramka (pierwsza po stronie środka boiska)
+    const side = Math.sign(-r.spot.x || 1);
+    const short = (n: number) => r.spot.clone().add(new THREE.Vector3(side * (n ? -1 : 1) * 8, 0, inward * (n ? 4 : 2)));
+    if (toGoal < 38) {
+      if (k === 0) return short(0);
+      const i = team.players.indexOf(p);
+      if (i < 5) return null;
+      const slots = [[-4, 7], [2, 6], [5, 10], [-1, 12], [3, 14], [-6, 11]];
+      const [x, d] = slots[(i - 5) % slots.length];
+      return new THREE.Vector3(x, 0, goalZ + inward * d);
+    }
+    return k < 2 ? short(k).add(new THREE.Vector3(0, 0, team.attack * 3)) : null;
+  }
 
   /** miejsce w polu karnym przy rożnym: atakujący (bez wykonawcy) na 6–13 m, broniący na 4–8 m, reszta zostaje */
   private cornerSpot(team: Team, i: number) {
@@ -1884,7 +1980,8 @@ export class Match {
         const o = this.owner;
         const foot = contactWorld(p, this.teamOf(p).timing.kick.SlideTackle, new THREE.Vector3());
         if (o && this.teamOf(o) !== this.teamOf(p) && o.pos.distanceTo(foot) < 1.3) {
-          const fair = Math.random() < 0.6;
+          // (w trakcie zamachu piłka już odchodzi: wślizg zwykle spóźniony, faul)
+          const fair = Math.random() < (['SoccerPass', 'ShotRun', 'ShotPower'].includes(o.acting) ? 0.12 : 0.6);
           if (this.protectedTaker(o)) return;
           if (fair) {
             this.owner = null;
@@ -1908,7 +2005,9 @@ export class Match {
     // (od tyłu i za uciekającym trudniej; gracza po zwodzie też; gracz osłaniający piłkę plecami — dużo trudniej)
     const away = flat(o.vel) > 4 && !front;
     const shield = o === this.user && this.shielding && !front ? 0.35 : 1;
-    const chance = (front ? 0.32 : away ? 0.1 : 0.18) * (o === this.user ? 0.7 : 1) * shield * skill;
+    // zamach do podania / strzału już trwa: noga przy piłce, odebrać prawie się nie da (co najwyżej blok po uderzeniu)
+    const kicking = ['SoccerPass', 'ShotRun', 'ShotPower', 'GkDropKick'].includes(o.acting) ? 0.12 : 1;
+    const chance = (front ? 0.32 : away ? 0.1 : 0.18) * (o === this.user ? 0.7 : 1) * shield * skill * kicking;
     if (Math.random() > chance) {
       // (nieudany odbiór czasem kończy się faulem: podcięcie od tyłu, trzymanie)
       if (Math.random() < 0.07) {
@@ -1919,7 +2018,7 @@ export class Match {
     }
     this.note(`${this.who(p)} odbiera ${this.who(o)}`);
     this.commentary.name(this.who(p));
-    if (this.fp.mode === 'tv' && this.teamOf(p) === this.home) this.switchTo(p);
+    if (isSideCam(this.fp.mode) && this.teamOf(p) === this.home) this.switchTo(p);
     // odbiór: piłka do odbierającego; gracz traci ją z zachwianiem
     this.owner = p;
     this.lastTouch = p;
@@ -2041,7 +2140,9 @@ export class Match {
           d = Math.min(d, segDist(q, gk.pos, chest) + 0.1);
         }
         const speed = this.ball.vel.length();
-        const save = !late && d < 0.55 && Math.random() < THREE.MathUtils.clamp(1.35 - speed / 45 - d * 0.8 - (k > 0.85 ? 0.1 : 0), 0.3, 0.95);
+        // strzał z daleka: bramkarz widzi piłkę dłużej, sięga dalej i pewniej (z 40 m ok. +0,3)
+        const long = THREE.MathUtils.clamp((this.shotDist - 22) / 20, 0, 1);
+        const save = !late && d < 0.55 + 0.35 * long && Math.random() < THREE.MathUtils.clamp(1.35 - speed / 45 - d * 0.8 - (k > 0.85 ? 0.1 : 0) + 0.35 * long, 0.3, 0.97);
         this.note(`${this.who(gk)} ${d.toFixed(2)} m od piłki (${speed.toFixed(0)} m/s): ${save ? 'broni' : 'nie sięga'}`);
         if (!save) return;
         this.lastTouch = gk;
