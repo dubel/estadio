@@ -328,10 +328,12 @@ export class Match {
   skip() {
     if (['goal', 'replay', 'card'].includes(this.phase)) { this.skipScene(); return; }
     if (!['tunnel', 'walkout', 'lineup', 'positions'].includes(this.phase) || !this.fp.player) return;
-    this.kickoffTeam = this.home;
-    this.home.placeKickoff(true);
+    // wstęp przed meczem: rozpoczyna ŁKS; po golu i w przerwie (faza „positions”) rozpoczyna ta drużyna, która ma
+    // rozpocząć — Enter / A tylko przyspiesza ustawienie (wcześniej zawsze oddawało rozpoczęcie ŁKS)
+    if (this.clock === 0 && this.half === 1) this.kickoffTeam = this.home;
+    this.home.placeKickoff(this.kickoffTeam === this.home);
     this.refs.place(true);
-    this.away.placeKickoff(false);
+    this.away.placeKickoff(this.kickoffTeam === this.away);
     if (this.fp.player !== this.user) this.fp.attach(this.user);
     this.prepareKickoff();
   }
