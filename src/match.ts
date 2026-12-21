@@ -37,7 +37,7 @@ const SEP = 0.62;               // najmniejszy odstęp zawodników
 const PACE = 0.9;               // tempo gry: prędkości biegu (gracz i AI) względem pełnych
 const PASS_PACE = 0.94;         // podania po ziemi trochę wolniejsze
 
-const HINT = 'WASD bieg • Shift sprint • LPM strzał / odbiór (przytrzymaj) • PPM podanie • Alt osłona • E przepchnięcie • Q wślizg • Spacja główka • ←/→ pressing';
+const HINT = 'WASD bieg • Shift sprint • LPM strzał / odbiór (przytrzymaj) • PPM podanie • Alt osłona • E przepchnięcie • Q wślizg • Spacja główka • ←/→ pressing • H radar';
 
 /** stan AI zawodnika */
 interface Brain {
@@ -404,6 +404,14 @@ export class Match {
   /** kamera meczu (z oczu, za zawodnikiem, telewizyjna) */
   setCamera(m: CameraMode) { this.fp.setMode(m); this.hud.say('Kamera', CAMERA_LABEL[m], 1.2); }
   cycleCamera() { const m = this.fp.cycle(); this.hud.say('Kamera', CAMERA_LABEL[m], 1.2); return m; }
+  get radarOn() { return this.hud.radar; }
+  /** radar (H, pauza): przełącza i zwraca stan */
+  toggleRadar() {
+    this.hud.radar = !this.hud.radar;
+    this.hud.say('Radar', this.hud.radar ? 'włączony' : 'wyłączony', 1.2);
+    return this.hud.radar;
+  }
+
   /** pressing drużyny: 0 niski, 1 średni, 2 wysoki (ŁKS z ←/→, Widzew średni) */
   private readonly press: [number, number] = [1, 1];
   stepPress(d: number) {
@@ -526,6 +534,10 @@ export class Match {
     // przy prowadzeniu spojrzenie zerka w dół na piłkę
     this.fp.glance = this.owner === this.user ? 1 : 0;
     this.hud.update(rawDt);
+    // radar: w grze, przy rozpoczęciu i stałych fragmentach (bez wstępu, przerywników, powtórki)
+    const radar = ['kickoff', 'play', 'dead', 'goal'].includes(this.phase);
+    const vis = (t: Team) => t.players.filter((q) => q.root.visible && q !== this.user).map((q) => q.pos);
+    this.hud.drawRadar(radar ? { home: vis(this.home), away: vis(this.away), user: this.user.pos, ball: this.ball.mesh.visible ? this.ball.position : null } : null);
   }
 
   // ------------------------------------------------------------------ gracz

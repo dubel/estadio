@@ -96,6 +96,7 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
   | zmiana zawodnika (kamera telewizyjna, bez piłki): partner najbliżej piłki | Tab | LB |
   | odległość kamery akcji / wysokość telewizyjnej: trzy stopnie | Z | krzyżak ↑ ↓ |
   | pressing drużyny: niski / średni / wysoki | ← → | krzyżak ← → |
+  | radar (boisko z góry na dole ekranu, jak w FIFA: ŁKS czerwone, Widzew żółte, piłka biała, sterowany z obwódką; włącz / wyłącz, zapamiętywane) | H | pauza → Radar |
   | bramkarz z piłką w rękach (sterowanie przechodzi na niego po chwycie): rzut ręką / wykop, ruch w polu karnym | PPM / F, LPM | A / X, B |
   | pauza | Esc | Menu |
   | pominięcie wstępu, przerywnika z kartką, cieszynki i powtórki | Enter | A |

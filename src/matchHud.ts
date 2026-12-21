@@ -15,6 +15,8 @@ export class MatchHud {
   private readonly hint = this.root.querySelector('.mh-hint') as HTMLElement;
   private readonly marker = this.root.querySelector('.mh-ball') as HTMLElement;
   private readonly userMarker = this.root.querySelector('.mh-user') as HTMLElement;
+  private readonly radarEl = this.root.querySelector('.mh-radar') as HTMLCanvasElement;
+  private radarOn = true;
   private bannerLeft = 0;
   private last = { score: '', clock: '', power: -1, stamina: -1 };
 
@@ -24,11 +26,67 @@ export class MatchHud {
     else if (document.body.dataset.cam !== mode) document.body.dataset.cam = mode;
   }
 
+  /** radar włączony / wyłączony (zapamiętane w przeglądarce) */
+  get radar() { return this.radarOn; }
+  set radar(on: boolean) {
+    this.radarOn = on;
+    try { localStorage.setItem('estadio.radar', on ? '1' : '0'); } catch { /* (bez localStorage: do końca sesji) */ }
+    if (!on) this.drawRadar(null);
+  }
+
+  constructor() {
+    try { this.radarOn = localStorage.getItem('estadio.radar') !== '0'; } catch { /* domyślnie włączony */ }
+  }
+
+  /**
+   * radar: boisko widziane z góry jak z kamery z boku (z trybuny głównej): długość boiska (z) w poziomie, druga
+   * strona boiska (+x) u góry. Kropki: ŁKS czerwone, Widzew żółte, piłka biała, sterowany zawodnik z obwódką.
+   * null: chowa radar (wyłączony albo poza grą).
+   */
+  drawRadar(d: { home: { x: number; z: number }[]; away: { x: number; z: number }[]; user: { x: number; z: number } | null; ball: { x: number; z: number } | null } | null) {
+    const c = this.radarEl;
+    if (!d || !this.radarOn) { c.hidden = true; this.root.classList.remove('radar'); return; }
+    c.hidden = false;
+    this.root.classList.add('radar');
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = 236, H = 156;
+    if (c.width !== W * dpr) { c.width = W * dpr; c.height = H * dpr; }
+    const g = c.getContext('2d')!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const pad = 8, sx = (W - 2 * pad) / 105, sy = (H - 2 * pad) / 68;
+    const X = (z: number) => pad + (z + 52.5) * sx;
+    const Y = (x: number) => pad + (34 - x) * sy;
+    g.fillStyle = 'rgba(8, 20, 12, 0.35)';
+    g.fillRect(pad - 4, pad - 4, W - 2 * pad + 8, H - 2 * pad + 8);
+    // linie boiska
+    g.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    g.lineWidth = 1;
+    g.strokeRect(X(-52.5), Y(34), 105 * sx, 68 * sy);
+    g.beginPath(); g.moveTo(X(0), Y(34)); g.lineTo(X(0), Y(-34)); g.stroke();
+    g.beginPath(); g.arc(X(0), Y(0), 9.15 * sx, 0, Math.PI * 2); g.stroke();
+    for (const s of [-1, 1]) {
+      g.strokeRect(Math.min(X(s * 52.5), X(s * 36)), Y(20.16), 16.5 * sx, 40.32 * sy);
+      g.strokeRect(Math.min(X(s * 52.5), X(s * 47)), Y(9.16), 5.5 * sx, 18.32 * sy);
+    }
+    const dot = (p: { x: number; z: number }, r: number, fill: string) => {
+      g.beginPath(); g.arc(X(p.z), Y(p.x), r, 0, Math.PI * 2); g.fillStyle = fill; g.fill();
+    };
+    for (const p of d.away) dot(p, 3, 'rgba(255, 214, 40, 0.95)');
+    for (const p of d.home) dot(p, 3, 'rgba(230, 40, 50, 0.95)');
+    if (d.user) {
+      dot(d.user, 4, 'rgba(230, 40, 50, 1)');
+      g.beginPath(); g.arc(X(d.user.z), Y(d.user.x), 6, 0, Math.PI * 2); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 1.5; g.stroke();
+    }
+    if (d.ball) dot(d.ball, 2.4, '#ffffff');
+  }
+
   show(on: boolean) {
     this.root.hidden = !on;
     if (!on) this.setCamera(null);
     if (!on) { this.marker.classList.remove('on'); this.userMarker.classList.remove('on'); }
     if (!on) this.banner.classList.remove('on');
+    if (!on) this.drawRadar(null);
   }
 
   setScore(home: number, away: number, seconds: number) {

@@ -417,6 +417,7 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'KeyV') updateCameraLabel(match.cycleCamera());
     else if (e.code === 'KeyZ') updateTvLabel(match.stepTvHeight(1, true));
     else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') match.stepPress(e.code === 'ArrowRight' ? 1 : -1);
+    else if (e.code === 'KeyH') updateRadarLabel(match.toggleRadar());
     else if (e.code === 'Tab') { e.preventDefault(); match.switchNearest(); }
     else if (e.code === 'Enter') match.skip();
     else if (['KeyE', 'KeyQ', 'Space', 'KeyF', 'KeyR', 'KeyC', 'KeyX', 'KeyT', 'KeyG'].includes(e.code)) match.fp.key(e.code);
@@ -625,6 +626,11 @@ document.getElementById('pause-resume')?.addEventListener('click', togglePause);
 document.getElementById('pause-camera')?.addEventListener('click', () => updateCameraLabel(match.cycleCamera()));
 document.getElementById('pause-quit')?.addEventListener('click', showMainMenu);
 document.getElementById('pause-tv')?.addEventListener('click', () => updateTvLabel(match.stepTvHeight(1, true)));
+document.getElementById('pause-radar')?.addEventListener('click', () => updateRadarLabel(match.toggleRadar()));
+function updateRadarLabel(on: boolean) {
+  const el = document.getElementById('pause-radar-label');
+  if (el) el.textContent = on ? 'tak' : 'nie';
+}
 // Esc zwalnia kursor bez zdarzenia klawisza: w meczu to pauza
 controls.addEventListener('unlock', () => {
   if (appMode === 'match' && match.active && !match.paused) togglePause();
@@ -746,6 +752,7 @@ const team = new Team(scene, lighting, loader);
 const crowdAudio = new CrowdAudio(ambience);
 const _tourDir = new THREE.Vector3();
 const match = new Match(scene, lighting, loader, camera, new Sfx(ambience), keys, pad, crowd, crowdAudio, tifo, new Commentary(ambience));
+updateRadarLabel(match.radarOn);
 const fillBar = document.getElementById('progress-fill');
 const statusText = document.getElementById('loading-status');
 const loadingOverlay = document.getElementById('loading');

@@ -352,6 +352,11 @@ html, body {
 }
 .mh-stamina-fill { height: 100%; width: 100%; background: #6fe08a; transition: background 0.3s; }
 .mh-stamina.low .mh-stamina-fill { background: #ff6a3d; }
+/* radar (jak w FIFA): boisko z góry na dole ekranu, półprzezroczyste linie, kropki zawodników */
+.mh-radar { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); width: 236px; height: 156px; pointer-events: none; }
+.mh-radar[hidden] { display: none; }
+#match-hud.radar .mh-hint { bottom: 186px; }
+#match-hud.radar .mh-power { bottom: 186px; }
 .mh-hint {
   position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%); max-width: 90vw;
   padding: 6px 12px; border-radius: 6px; background: rgba(10,12,16,0.65); color: #ddd;
