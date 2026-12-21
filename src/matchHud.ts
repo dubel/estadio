@@ -17,6 +17,13 @@ export class MatchHud {
   private readonly userMarker = this.root.querySelector('.mh-user') as HTMLElement;
   private readonly radarEl = this.root.querySelector('.mh-radar') as HTMLCanvasElement;
   private radarOn = true;
+  /** podpowiedzi sterowania na początku połowy i przy bramkarzu (domyślnie wyłączone, zapamiętywane) */
+  private hintsOn = false;
+  get hints() { return this.hintsOn; }
+  set hints(on: boolean) {
+    this.hintsOn = on;
+    try { localStorage.setItem('estadio.podpowiedzi', on ? '1' : '0'); } catch { /* jw. */ }
+  }
   private bannerLeft = 0;
   private last = { score: '', clock: '', power: -1, stamina: -1 };
 
@@ -36,6 +43,7 @@ export class MatchHud {
 
   constructor() {
     try { this.radarOn = localStorage.getItem('estadio.radar') !== '0'; } catch { /* domyślnie włączony */ }
+    try { this.hintsOn = localStorage.getItem('estadio.podpowiedzi') === '1'; } catch { /* domyślnie wyłączone */ }
   }
 
   /**

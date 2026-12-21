@@ -98,7 +98,7 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
   | pressing drużyny: niski / średni / wysoki | ← → | krzyżak ← → |
   | radar (boisko z góry na dole ekranu, jak w FIFA: ŁKS czerwone, Widzew żółte, piłka biała, sterowany z obwódką; włącz / wyłącz, zapamiętywane) | H | pauza → Radar |
   | bramkarz z piłką w rękach (sterowanie przechodzi na niego po chwycie): rzut ręką / wykop, ruch w polu karnym | PPM / F, LPM | A / X, B |
-  | pauza | Esc | Menu |
+  | pauza (tam też kamera, odległość kamery, radar, podpowiedzi sterowania — domyślnie wyłączone) | Esc | Menu |
   | pominięcie wstępu, przerywnika z kartką, cieszynki i powtórki | Enter | A |
 
   Z oczu celuje się wzrokiem (wysokość strzału ze spojrzenia); w kamerach z zewnątrz kierunkiem ruchu (strzał w stronę bramki trafia w miejsce na linii z wychylenia, wysokość z siły). Strzałka na krawędzi ekranu pokazuje piłkę poza kadrem, żółty grot — daleką piłkę; w kamerach z zewnątrz nad sterowanym zawodnikiem numer i nazwisko (białe z czarną obwódką) z paskiem kondycji, a pod nim pierścień z grotem w stronę biegu. W kamerze telewizyjnej, jak w FIFA, sterowanie przechodzi samo na partnera, który przejmie piłkę (po podaniu, odbiorze); wysokość tej kamery także w menu meczu i w pauzie.

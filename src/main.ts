@@ -627,6 +627,11 @@ document.getElementById('pause-camera')?.addEventListener('click', () => updateC
 document.getElementById('pause-quit')?.addEventListener('click', showMainMenu);
 document.getElementById('pause-tv')?.addEventListener('click', () => updateTvLabel(match.stepTvHeight(1, true)));
 document.getElementById('pause-radar')?.addEventListener('click', () => updateRadarLabel(match.toggleRadar()));
+document.getElementById('pause-hints')?.addEventListener('click', () => updateHintsLabel(match.toggleHints()));
+function updateHintsLabel(on: boolean) {
+  const el = document.getElementById('pause-hints-label');
+  if (el) el.textContent = on ? 'tak' : 'nie';
+}
 function updateRadarLabel(on: boolean) {
   const el = document.getElementById('pause-radar-label');
   if (el) el.textContent = on ? 'tak' : 'nie';
@@ -753,6 +758,7 @@ const crowdAudio = new CrowdAudio(ambience);
 const _tourDir = new THREE.Vector3();
 const match = new Match(scene, lighting, loader, camera, new Sfx(ambience), keys, pad, crowd, crowdAudio, tifo, new Commentary(ambience));
 updateRadarLabel(match.radarOn);
+updateHintsLabel(match.hintsOn);
 const fillBar = document.getElementById('progress-fill');
 const statusText = document.getElementById('loading-status');
 const loadingOverlay = document.getElementById('loading');

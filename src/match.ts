@@ -389,7 +389,7 @@ export class Match {
     // spojrzenie w stronę ataku, lekko w dół na piłkę
     this.fp.yaw = this.home.forwardYaw - Math.PI;
     this.fp.pitch = -0.32;
-    this.hud.setHint(HINT);
+    if (this.hud.hints) this.hud.setHint(HINT);
     this.hintLeft = 14;
   }
   private hintLeft = 0;
@@ -405,6 +405,14 @@ export class Match {
   setCamera(m: CameraMode) { this.fp.setMode(m); this.hud.say('Kamera', CAMERA_LABEL[m], 1.2); }
   cycleCamera() { const m = this.fp.cycle(); this.hud.say('Kamera', CAMERA_LABEL[m], 1.2); return m; }
   get radarOn() { return this.hud.radar; }
+  get hintsOn() { return this.hud.hints; }
+  /** podpowiedzi sterowania (pauza; domyślnie wyłączone): przełącza i zwraca stan */
+  toggleHints() {
+    this.hud.hints = !this.hud.hints;
+    this.hud.setHint(this.hud.hints && this.phase === 'play' ? HINT : null);
+    if (this.hud.hints) this.hintLeft = 14;
+    return this.hud.hints;
+  }
   /** radar (H, pauza): przełącza i zwraca stan */
   toggleRadar() {
     this.hud.radar = !this.hud.radar;
@@ -2472,7 +2480,7 @@ export class Match {
     // bramkarz ŁKS złapał piłkę: sterowanie przechodzi na niego (jak w FIFA); rzut lub wykop wskazuje gracz
     if (gk === this.home.players[0] && this.phase === 'play') {
       this.switchTo(gk);
-      this.hud.setHint('Bramkarz: PPM / A rzut ręką · F / X albo LPM / B wykop · ruch w polu karnym');
+      if (this.hud.hints) this.hud.setHint('Bramkarz: PPM / A rzut ręką · F / X albo LPM / B wykop · ruch w polu karnym');
       this.hintLeft = 5;
     }
   }
