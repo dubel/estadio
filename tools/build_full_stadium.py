@@ -432,6 +432,60 @@ def bake_world_transforms():
         o.matrix_basis = identity
 
 
+def material_table():
+    """
+    Parametry PBR materiałów, których FBX nie przenosi albo przenosi źle (szorstkość jako shininess, alfa z tekstury,
+    dwustronność, kafelkowanie węzłem Mapping, emisja): Principled BSDF jak dla glTF weba. Unity (StadiumImport)
+    nakłada je na materiały z importu po nazwie.
+    """
+    def linked(bsdf, name):
+        inp = bsdf.inputs.get(name)
+        return inp is not None and inp.is_linked
+
+    def value(bsdf, name, default):
+        inp = bsdf.inputs.get(name)
+        if inp is None:
+            return default
+        v = inp.default_value
+        return list(v) if hasattr(v, '__len__') else float(v)
+
+    def image(bsdf, name):
+        inp = bsdf.inputs.get(name)
+        if inp is None or not inp.is_linked:
+            return None
+        node = inp.links[0].from_node
+        if node.type == 'NORMAL_MAP' and node.inputs['Color'].is_linked:
+            node = node.inputs['Color'].links[0].from_node
+        return os.path.splitext(os.path.basename(node.image.filepath))[0] if node.type == 'TEX_IMAGE' and node.image else None
+
+    used = {m.name for o in bpy.context.scene.objects if o.type == 'MESH' for m in o.data.materials if m}
+    table = {}
+    for mat in bpy.data.materials:
+        if mat.name not in used or not mat.use_nodes:
+            continue
+        bsdf = next((n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+        if bsdf is None:
+            continue
+        mapping = next((n for n in mat.node_tree.nodes if n.type == 'MAPPING'), None)
+        table[mat.name] = {
+            "baseColor": value(bsdf, "Base Color", [1, 1, 1, 1]),
+            "baseTexture": image(bsdf, "Base Color"),
+            "roughness": value(bsdf, "Roughness", 0.5),
+            "roughnessTexture": image(bsdf, "Roughness"),
+            "metallic": value(bsdf, "Metallic", 0.0),
+            "normalTexture": image(bsdf, "Normal"),
+            "alpha": value(bsdf, "Alpha", 1.0),
+            "alphaTexture": linked(bsdf, "Alpha"),
+            "alphaClip": getattr(mat, "alpha_threshold", 0.5) if getattr(mat, "blend_method", "") == 'CLIP' or linked(bsdf, "Alpha") else None,
+            "doubleSided": not getattr(mat, "use_backface_culling", False),
+            "emission": value(bsdf, "Emission Color", [0, 0, 0, 1]),
+            "emissionStrength": value(bsdf, "Emission Strength", 0.0),
+            "emissionTexture": image(bsdf, "Emission Color"),
+            "tiling": list(mapping.inputs['Scale'].default_value)[:2] if mapping else [1.0, 1.0],
+        }
+    return table
+
+
 def export_fbx(path):
     """
     Eksport dla Unity (docs/UNITY_MIGRACJA.md, rozdz. 6): FBX w metrach, bez wypalonego AO (Unity wypala własne
@@ -467,6 +521,11 @@ def export_fbx(path):
         bake_anim=False,
     )
     print(f"Pomyślnie wyeksportowano FBX ({os.path.getsize(path) / 1024 / 1024:.2f} MB)")
+    import json
+    table = material_table()
+    with open(os.path.splitext(path)[0] + "_materials.json", "w") as f:
+        json.dump(table, f, indent=1, sort_keys=True)
+    print(f"Materiały: {len(table)} → {os.path.splitext(path)[0]}_materials.json")
 
 
 if __name__ == "__main__":
