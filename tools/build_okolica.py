@@ -29,6 +29,8 @@ from build_surroundings import ATLAS_CENTER, ATLAS_RADIUS
 from build_south_entrance import UNDERPASS_HOLES
 from fetch_okolica_data import BBOX as ORTHO_BBOX
 from ortho_calibration import AXIS_DEG
+from era import arg
+import fbx_export
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OSM_DIR = os.path.join(ROOT, "tools", "data", "osm")
@@ -531,6 +533,12 @@ def build_okolica():
     build_lamps(col)
     from build_kaliska import build_kaliska        # build_kaliska importuje ten moduł
     build_kaliska(col)
+    fbx_path = arg("fbx")
+    if fbx_path:
+        # port do Unity (tools/fbx_export.py); otoczenie na razie w stanie z 2012 r. także przy --era 1998
+        # (filtr budynków i archiwalna ortofotomapa: audyt docs/stan_1998.md)
+        fbx_export.export(fbx_path)
+        return
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=OUT_PATH, export_format='GLB', export_apply=True, export_yup=True,
                               export_extras=True)

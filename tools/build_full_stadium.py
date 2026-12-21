@@ -44,6 +44,7 @@ from build_south_entrance import build_south_entrance, UNDERPASS_HOLES
 from bake_lighting import bake_ambient_occlusion
 from build_entrances import build_entrances
 from era import ERA, arg
+import fbx_export
 from build_horseshoe_bowl import (
     build_pitch_and_track,
     build_pitch_lines,
@@ -405,127 +406,16 @@ def join_seat_groups():
         print(f"Krzesełka {root.name}: {len(seats)} połączone, {len(seats[0].data.polygons)} ścian")
 
 
-def bake_world_transforms():
-    """
-    Transformacje świata wypalone w siatki, wszystkie obiekty z transformacją jednostkową; hierarchia
-    (np. Trybuna_Glowna_Root) zostaje do porządku i nazw. Stadion w Unity jest wtedy w układzie świata bez obrotów
-    węzłów (static batching, lightmapy, proste testy granic).
-    """
-    objs = list(bpy.context.scene.objects)
-    world = {o: o.matrix_world.copy() for o in objs}
-    for o in objs:
-        if o.type == 'MESH' and o.data.users > 1:
-            o.data = o.data.copy()
-    for o in objs:
-        if o.type != 'MESH':
-            continue
-        o.data.transform(world[o])
-        if world[o].determinant() < 0:           # lustro odwraca kolejność wierzchołków
-            bm = bmesh.new()
-            bm.from_mesh(o.data)
-            bmesh.ops.reverse_faces(bm, faces=bm.faces)
-            bm.to_mesh(o.data)
-            bm.free()
-    identity = mathutils.Matrix.Identity(4)
-    for o in objs:
-        o.matrix_parent_inverse = identity
-        o.matrix_basis = identity
-
-
-def material_table():
-    """
-    Parametry PBR materiałów, których FBX nie przenosi albo przenosi źle (szorstkość jako shininess, alfa z tekstury,
-    dwustronność, kafelkowanie węzłem Mapping, emisja): Principled BSDF jak dla glTF weba. Unity (StadiumImport)
-    nakłada je na materiały z importu po nazwie.
-    """
-    def linked(bsdf, name):
-        inp = bsdf.inputs.get(name)
-        return inp is not None and inp.is_linked
-
-    def value(bsdf, name, default):
-        inp = bsdf.inputs.get(name)
-        if inp is None:
-            return default
-        v = inp.default_value
-        return list(v) if hasattr(v, '__len__') else float(v)
-
-    def image(bsdf, name):
-        inp = bsdf.inputs.get(name)
-        if inp is None or not inp.is_linked:
-            return None
-        node = inp.links[0].from_node
-        if node.type == 'NORMAL_MAP' and node.inputs['Color'].is_linked:
-            node = node.inputs['Color'].links[0].from_node
-        return os.path.splitext(os.path.basename(node.image.filepath))[0] if node.type == 'TEX_IMAGE' and node.image else None
-
-    used = {m.name for o in bpy.context.scene.objects if o.type == 'MESH' for m in o.data.materials if m}
-    table = {}
-    for mat in bpy.data.materials:
-        if mat.name not in used or not mat.use_nodes:
-            continue
-        bsdf = next((n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
-        if bsdf is None:
-            continue
-        mapping = next((n for n in mat.node_tree.nodes if n.type == 'MAPPING'), None)
-        table[mat.name] = {
-            "baseColor": value(bsdf, "Base Color", [1, 1, 1, 1]),
-            "baseTexture": image(bsdf, "Base Color"),
-            "roughness": value(bsdf, "Roughness", 0.5),
-            "roughnessTexture": image(bsdf, "Roughness"),
-            "metallic": value(bsdf, "Metallic", 0.0),
-            "normalTexture": image(bsdf, "Normal"),
-            "alpha": value(bsdf, "Alpha", 1.0),
-            "alphaTexture": linked(bsdf, "Alpha"),
-            "alphaClip": getattr(mat, "alpha_threshold", 0.5) if getattr(mat, "blend_method", "") == 'CLIP' or linked(bsdf, "Alpha") else None,
-            "doubleSided": not getattr(mat, "use_backface_culling", False),
-            "emission": value(bsdf, "Emission Color", [0, 0, 0, 1]),
-            "emissionStrength": value(bsdf, "Emission Strength", 0.0),
-            "emissionTexture": image(bsdf, "Emission Color"),
-            "tiling": list(mapping.inputs['Scale'].default_value)[:2] if mapping else [1.0, 1.0],
-        }
-    return table
-
-
 def export_fbx(path):
     """
-    Eksport dla Unity (docs/UNITY_MIGRACJA.md, rozdz. 6): FBX w metrach, bez wypalonego AO (Unity wypala własne
-    światło) i bez zapisu .blend. Osie: Unity (x, y, z) = Blender (x, z, y) — x na wschód, y w górę, z na północ,
-    czyli three (x, y, -z): eksport bez bake_space_transform (psuł węzły zagnieżdżone — krzesełka trybuny głównej
-    stały pionowo w niebie), konwersję osi piecze importer Unity (bakeAxisConversion w StadiumImport). Z
-    bake_space_transform stadion wychodził też obrócony o 180° wokół pionu. Sprawdza StadiumControlPointsTests.
-    Tekstury kopiowane obok pliku (path_mode COPY), importer Unity znajduje je po ścieżce względnej.
+    Eksport stadionu dla Unity (docs/UNITY_MIGRACJA.md, rozdz. 6): bez wypalonego AO (Unity wypala własne światło)
+    i bez zapisu .blend; wspólna część w tools/fbx_export.py.
     """
     # Pnie jako niewidoczna siatka kolizji spaceru (src/main.ts) — mecz w Unity jej nie używa
     for obj in [o for o in bpy.data.objects if o.name == "Drzewa_Pnie_Kolizje"]:
         bpy.data.objects.remove(obj, do_unlink=True)
     join_seat_groups()
-    bake_world_transforms()
-    path = os.path.abspath(path)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    print(f"Eksportowanie FBX (era {ERA}) do: {path} ...")
-    bpy.ops.export_scene.fbx(
-        filepath=path,
-        use_selection=False,
-        object_types={'EMPTY', 'MESH'},
-        use_mesh_modifiers=True,
-        apply_unit_scale=True,
-        apply_scale_options='FBX_SCALE_ALL',
-        axis_forward='-Z',              # (domyślne osie Blendera dla FBX)
-        axis_up='Y',
-        bake_space_transform=False,     # (True psuł węzły zagnieżdżone; konwersję osi piecze importer Unity)
-        mesh_smooth_type='OFF',
-        use_tspace=False,
-        path_mode='COPY',
-        embed_textures=False,
-        add_leaf_bones=False,
-        bake_anim=False,
-    )
-    print(f"Pomyślnie wyeksportowano FBX ({os.path.getsize(path) / 1024 / 1024:.2f} MB)")
-    import json
-    table = material_table()
-    with open(os.path.splitext(path)[0] + "_materials.json", "w") as f:
-        json.dump(table, f, indent=1, sort_keys=True)
-    print(f"Materiały: {len(table)} → {os.path.splitext(path)[0]}_materials.json")
+    fbx_export.export(path)
 
 
 if __name__ == "__main__":
