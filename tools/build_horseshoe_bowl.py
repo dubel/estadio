@@ -14,6 +14,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_seats import place_seats, seat_material, seats_in_row, SEAT_PITCH, SEAT_BACK_GAP  # noqa: E402
 from build_grandstand import _beam, _extrude_profile, _rail, PRZEPLATANKA_ASPECT  # noqa: E402
+from era import ERA  # noqa: E402
 import mathutils  # noqa: E402
 
 STRAIGHT_L = 84.0  # długość prostych bieżni 400 m (środki łuków w Y = ±42 m)
@@ -129,9 +130,14 @@ def build_pitch_and_track(col, mats):
     bm_track.to_mesh(mesh_track)
     bm_track.free()
     
-    # Stan 2010–2012: bieżnia zarośnięta trawą aż do ogrodzenia (widok_z_galery.jpg, ortofotomapa 2013)
-    obj_track = bpy.data.objects.new("Bieznia_Zarosnieta", mesh_track)
-    obj_track.data.materials.append(mats['ground_grass'])
+    # Stan 2010–2012: bieżnia zarośnięta trawą aż do ogrodzenia (widok_z_galery.jpg, ortofotomapa 2013).
+    # W 1998 r. bieżnia czynna, żużlowa (ERA, docs/UNITY_MIGRACJA.md ADR-14).
+    if ERA == 1998:
+        obj_track = bpy.data.objects.new("Bieznia_Zuzel", mesh_track)
+        obj_track.data.materials.append(_flat("Mat_Bieznia_Zuzel", (0.16, 0.07, 0.05), 0.95))
+    else:
+        obj_track = bpy.data.objects.new("Bieznia_Zarosnieta", mesh_track)
+        obj_track.data.materials.append(mats['ground_grass'])
     col.objects.link(obj_track)
 
     return obj_pitch, obj_track
@@ -334,6 +340,8 @@ BALL_NET_POST_EVERY, BALL_NET_SAG = 4.0, 0.3   # luźna siatka: lina między sł
 SOUTH_ADS = [(-28.0, 0, 6.0, 1.5), (-39.0, 1, 6.0, 1.5), (-50.0, 2, 6.0, 1.5), (-61.0, 3, 6.0, 1.5),
              (-73.0, 4, 6.5, 1.25), (-105.0, 5, 6.0, 1.5), (-115.0, 6, 6.5, 1.6), (-127.0, 7, 7.0, 1.6),
              (-133.5, 8, 7.0, 1.3)]
+if ERA == 1998:                            # Atlas Arena (slot 4) otwarta w 2009 r.
+    SOUTH_ADS = [a for a in SOUTH_ADS if a[1] != 4]
 CROWN_ADS_GRID = (2, 5)                    # jak w generate_stadium_textures.py
 CROWN_AD_BOTTOM = 2.4                      # dolna krawędź tablicy nad koroną
 # Bandy na murawie (widok_z_galery.jpg, transmisja ŁKS – Cracovia 5.03.2012, zdjecia/mecz_lks_cracovia_2012):
@@ -354,6 +362,11 @@ PITCH_BOARD_LINES = [
 PITCH_AD_SLOTS = {'retsat': (0, 0.0, 1.0), 'verasport': (1, 0.0, 1.0), 'colorit': (2, 0.0, 1.0),
                   'tmobile': (3, 0.0, 1.0), 'ekstraklasa': (4, 0.0, 1.0), 'lkslodz': (5, 0.0, 1.0),
                   'zina': (6, 0.0, 0.5), '1908': (6, 0.5, 0.5), 'rust': (7, 0.0, 1.0)}
+if ERA == 1998:
+    # T-Mobile (marka w Polsce od 2011 r.) i T-Mobile Ekstraklasa: do czasu odtworzenia plansz z epoki
+    # (kadry Canal+ z 8.11.1997) neutralne plansze ŁKS w tych samych miejscach
+    _ERA_BOARDS = {'tmobile': 'lkslodz', 'ekstraklasa': 'lkslodz'}
+    PITCH_BOARD_LINES = [(o, d, [_ERA_BOARDS.get(k, k) for k in b]) for o, d, b in PITCH_BOARD_LINES]
 
 
 def _obox(bm, center, size, yaw=0.0, pitch=0.0):
@@ -555,7 +568,8 @@ def build_bowl(col, mats):
 
     build_bowl_details(col, mats, red_seat, [s[3] for s in GALERA_SECTIONS])
     build_galera_tunnels(col, mats)
-    build_north_sheet_fence(col, mats)
+    if ERA == 2012:                             # blacha z lat 2000.; w 1998 r. niskie ogrodzenie (build_bowl_details)
+        build_north_sheet_fence(col, mats)
     return obj_bowl, obj_f
 
 
@@ -799,7 +813,7 @@ def build_bowl_details(col, mats, red_seat, galera_aisles):
     for (x0, y0, nx0, ny0), (x1, y1, nx1, ny1) in zip(path, path[1:]):
         if abs(ny0) < 1e-6 and abs(ny1) < 1e-6:     # prosta Galery ma wysokie ogrodzenie
             continue
-        if y0 > 0 and math.degrees(math.atan2(y0 - STRAIGHT_L / 2, x0)) < sheet_arc_deg - 1e-6 and x0 > 0:
+        if ERA == 2012 and y0 > 0 and math.degrees(math.atan2(y0 - STRAIGHT_L / 2, x0)) < sheet_arc_deg - 1e-6 and x0 > 0:
             continue
         if y0 > STRAIGHT_L / 2 and GUEST_ARC[0] <= math.degrees(math.atan2(y0 - STRAIGHT_L / 2, x0)) <= GUEST_ARC[1]:
             continue                                # sektor gości ma wysokie ogrodzenie (build_bowl)
@@ -814,16 +828,17 @@ def build_bowl_details(col, mats, red_seat, galera_aisles):
         k += 1
     _finish_mesh(col, bm_lf, "Ogrodzenie_Niskie_Luki", [mats['lks_red'], mats['goal_white']])
 
-    # Ślad dawnej bieżni: wydeptany, ciemny pas żużlu w trawie (pełna pętla)
-    trace = _flat("Mat_Slad_Biezni", (0.075, 0.065, 0.055), 0.95)
-    bm_t = bmesh.new()
-    inner = stadium_path(42.7, 180.0, -180.0, close_west=True)
-    outer = stadium_path(43.8, 180.0, -180.0, close_west=True)
-    vi = [bm_t.verts.new((x, y, 0.035)) for x, y, _, _ in inner]
-    vo = [bm_t.verts.new((x, y, 0.035)) for x, y, _, _ in outer]
-    for j in range(len(vi)):
-        bm_t.faces.new([vi[j], vo[j], vo[(j + 1) % len(vo)], vi[(j + 1) % len(vi)]])
-    _finish_mesh(col, bm_t, "Slad_Biezni", [trace])
+    # Ślad dawnej bieżni: wydeptany, ciemny pas żużlu w trawie (pełna pętla); w 1998 r. bieżnia jest cała żużlowa
+    if ERA == 2012:
+        trace = _flat("Mat_Slad_Biezni", (0.075, 0.065, 0.055), 0.95)
+        bm_t = bmesh.new()
+        inner = stadium_path(42.7, 180.0, -180.0, close_west=True)
+        outer = stadium_path(43.8, 180.0, -180.0, close_west=True)
+        vi = [bm_t.verts.new((x, y, 0.035)) for x, y, _, _ in inner]
+        vo = [bm_t.verts.new((x, y, 0.035)) for x, y, _, _ in outer]
+        for j in range(len(vi)):
+            bm_t.faces.new([vi[j], vo[j], vo[(j + 1) % len(vo)], vi[(j + 1) % len(vi)]])
+        _finish_mesh(col, bm_t, "Slad_Biezni", [trace])
 
     # Bandy reklamowe na słupach na koronie łuku południowego (atlas ads_crown.png, SOUTH_ADS)
     bm_ad = bmesh.new()

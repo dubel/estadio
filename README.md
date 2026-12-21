@@ -294,5 +294,6 @@ Pomocnicze:
 - `python3 tools/extract_trees_from_ortho.py`: pozycje drzew z ortofotomapy (`tools/data/drzewa_ortofoto.json`).
 - `npm run trees:build`: drzewa generowane przez [EZ-Tree](https://github.com/dgreenheck/ez-tree) (MIT; kora z Poly Haven i TextureCan, CC0) w headless Chrome (`tools/generate_trees.mjs`, odmiany w `tools/trees/generate.js`): brzoza, topola, jesion, dąb na pozycjach z ortofotomapy, instancje w `public/assets/drzewa.glb`. Pnie do kolizji są w modelu stadionu (`Drzewa_Pnie_Kolizje`, niewidoczne).
 - `blender stadion_lks_pelny.blend --python tools/add_ortho_reference.py`: ortofotomapa jako podkład 1:1 do modelowania „po śladzie”.
+- `blender -b --python tools/build_full_stadium.py -- --era 1998 --fbx build/unity/stadium.fbx`: eksport dla portu do Unity (`~/Projects/estadio-unity`, `tools/import-stadium.sh`): FBX w układzie Unity, bez AO i bez zapisu `.blend`. `--era 1998` (`tools/era.py`) buduje stadion z sezonu 1997/98 (bez blachy na łuku północnym, trybuny tymczasowej, T-Mobile, Atlas Areny; bieżnia żużlowa); domyślnie `--era 2012`, jak dotąd.
 
 Do aplikacji trafiają wyłącznie spakowane w GLB — w `public/assets/textures/` potrzebny jest tylko `floodlight_glow.png` (poświata latarni ulicznych, `src/lighting.ts`).

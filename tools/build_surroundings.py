@@ -14,6 +14,10 @@ import bmesh
 import bpy
 import mathutils
 
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from era import ERA  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TREES_JSON = os.path.join(ROOT, "tools", "data", "drzewa_ortofoto.json")
 
@@ -113,5 +117,6 @@ def build_trees(col, mats):
 
 def build_surroundings(col, mats, holes=()):
     build_ground(col, mats, holes)
-    build_atlas_arena(col, mats)
+    if ERA == 2012:                 # Atlas Arena otwarta w 2009 r. (era.py)
+        build_atlas_arena(col, mats)
     build_trees(col, mats)

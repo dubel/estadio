@@ -43,6 +43,7 @@ from build_east_exterior import build_east_exterior
 from build_south_entrance import build_south_entrance, UNDERPASS_HOLES
 from bake_lighting import bake_ambient_occlusion
 from build_entrances import build_entrances
+from era import ERA, arg
 from build_horseshoe_bowl import (
     build_pitch_and_track,
     build_pitch_lines,
@@ -290,7 +291,8 @@ def assemble_full_stadium():
     build_bowl(col_bowl, mats)
     build_pitch_boards(col_bowl, mats)
     build_scoreboard(col_bowl, mats)
-    build_temporary_south_stand(col_bowl, mats)
+    if ERA == 2012:                     # trybuna tymczasowa dostawiona na wymogi licencyjne (era.py)
+        build_temporary_south_stand(col_bowl, mats)
     
     print("--- 3. Generowanie Trybuny Głównej (Zachodniej) ---")
     build_grandstand(col_grandstand, mats)
@@ -354,8 +356,14 @@ def assemble_full_stadium():
     build_east_exterior(col_surroundings, mats)
     build_south_entrance(col_surroundings, mats)
 
-    # Zapis pliku roboczego .blend
     prepare_meshes_for_export()
+
+    fbx_path = arg("fbx")
+    if fbx_path:
+        export_fbx(fbx_path)
+        return
+
+    # Zapis pliku roboczego .blend
     bake_ambient_occlusion()
 
     blend_path = os.path.join(ROOT, "stadion_lks_pelny.blend")
@@ -377,6 +385,64 @@ def assemble_full_stadium():
         export_gpu_instances=True
     )
     print(f"Pomyślnie wyeksportowano model GLB ({os.path.getsize(glb_path) / 1024 / 1024:.2f} MB)")
+
+def join_seat_groups():
+    """
+    Krzesełka (build_seats.place_seats) to tysiące obiektów ze wspólną siatką: GLB zapisuje je jako instancje GPU,
+    FBX dałby tysiące obiektów w Unity. Łączymy każdą grupę (Empty z dziećmi Krzeselka_*) w jedną siatkę.
+    """
+    groups = [o for o in bpy.data.objects if o.type == 'EMPTY' and o.name.startswith("Krzeselka_")]
+    for root in groups:
+        seats = [c for c in root.children if c.type == 'MESH']
+        if not seats:
+            continue
+        # (siatka wspólna: join wymaga własnej kopii w obiekcie docelowym)
+        seats[0].data = seats[0].data.copy()
+        with bpy.context.temp_override(active_object=seats[0], object=seats[0],
+                                       selected_objects=seats, selected_editable_objects=seats):
+            bpy.ops.object.join()
+        seats[0].name = root.name + "_Polaczone"
+        print(f"Krzesełka {root.name}: {len(seats)} połączone, {len(seats[0].data.polygons)} ścian")
+
+
+def export_fbx(path):
+    """
+    Eksport dla Unity (docs/UNITY_MIGRACJA.md, rozdz. 6): FBX w metrach, bez wypalonego AO (Unity wypala własne
+    światło) i bez zapisu .blend. Osie: Unity (x, y, z) = Blender (x, z, y) — x na wschód, y w górę, z na północ,
+    czyli three (x, y, -z). Importer Unity czyta osie z nagłówka FBX i sam je przelicza, a wynik jest obrócony
+    o 180° wokół pionu (wschód na -x, północ na -z) niezależnie od axis_forward; dlatego korzenie sceny obracamy
+    przed eksportem o 180° wokół Z. Sprawdza to StadiumControlPointsTests w estadio-unity.
+    Tekstury kopiowane obok pliku (path_mode COPY), importer Unity znajduje je po ścieżce względnej.
+    """
+    # Pnie jako niewidoczna siatka kolizji spaceru (src/main.ts) — mecz w Unity jej nie używa
+    for obj in [o for o in bpy.data.objects if o.name == "Drzewa_Pnie_Kolizje"]:
+        bpy.data.objects.remove(obj, do_unlink=True)
+    join_seat_groups()
+    turn = mathutils.Matrix.Rotation(math.pi, 4, 'Z')
+    for obj in [o for o in bpy.context.scene.objects if o.parent is None]:
+        obj.matrix_world = turn @ obj.matrix_world
+    path = os.path.abspath(path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    print(f"Eksportowanie FBX (era {ERA}) do: {path} ...")
+    bpy.ops.export_scene.fbx(
+        filepath=path,
+        use_selection=False,
+        object_types={'EMPTY', 'MESH'},
+        use_mesh_modifiers=True,
+        apply_unit_scale=True,
+        apply_scale_options='FBX_SCALE_ALL',
+        axis_forward='-Z',              # (domyślne osie Blendera dla FBX)
+        axis_up='Y',
+        bake_space_transform=True,
+        mesh_smooth_type='OFF',
+        use_tspace=False,
+        path_mode='COPY',
+        embed_textures=False,
+        add_leaf_bones=False,
+        bake_anim=False,
+    )
+    print(f"Pomyślnie wyeksportowano FBX ({os.path.getsize(path) / 1024 / 1024:.2f} MB)")
+
 
 if __name__ == "__main__":
     assemble_full_stadium()

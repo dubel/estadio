@@ -935,6 +935,11 @@ Pętla pracy:
 
 ## 16. Następny krok
 
+**Stan (2026-12-21):** repo `~/Projects/estadio-unity` założone, faza 0 pkt 1–4 gotowe (szkielet, `unity.sh`,
+eksport FBX z `--era 1998`, test punktów kontrolnych). Bieżący status i następny krok: `docs/ROADMAP.md` tamtego repo.
+
+Pierwotny plan startu:
+
 Faza 0, punkt 1–4: założyć `~/Projects/estadio-unity`, skopiować i dostosować `tools/unity.sh` oraz szkielet
 `Setup.cs` z yacht-unity, dodać eksport FBX do `tools/build_full_stadium.py` w `estadiodagruz`, zaimportować stadion
 i napisać test punktów kontrolnych układu współrzędnych. Od razu z flagą `--era 1998` w builderach (ADR-14),
