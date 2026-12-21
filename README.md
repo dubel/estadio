@@ -88,7 +88,7 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
   | mocne podanie po ziemi | C | RB + A |
   | górą, przy linii końcowej dośrodkowanie; bez piłki: wślizg | F | X |
   | mocne górą / mocne dośrodkowanie (płasko, szybko) | X | RB + X |
-  | prostopadła | R | Y |
+  | prostopadła; bez piłki przy ataku rywala pod naszą bramką (trzymane): wyjście bramkarza do napastnika | R | Y |
   | prostopadła górą (nad obrońcami; z RB mocna) | T | LB + Y |
   | przepchnięcie / wślizg / główka wprost | E / Q / Spacja | — |
   | rozglądanie (z oczu), obrót kamery (za zawodnikiem) | mysz | prawa gałka |
@@ -182,8 +182,11 @@ niski — doskok dopiero na własnej połowie, blok cofnięty; wysoki — dwóch
 krótko, blok wyżej), odbiory i wślizgi, podania z oceną wolnej linii, strzały, główki (wybicie, zgranie, strzał; do
 górnej piłki biegnie się w miejsce, gdzie spadnie), bramkarz; aut, rożny (atakujący w polu karnym, broniący w strefie),
 od bramki, rzut wolny, karny, gol, przerwa, koniec (zegar 6×). Rożny i rzut wolny ŁKS wykonuje gracz. Przy rozpoczęciu
-rywal rozpoczynającego czeka na swojej połowie poza kołem środkowym, aż piłka ruszy ze środka; gdy rozpoczyna ŁKS,
-sterowanie przechodzi na zawodnika przy piłce. Bramkarza z piłką w rękach nikt nie atakuje (rywale stoją 6 m dalej). Podanie po
+obie drużyny czekają na swoich połowach (rywal poza kołem, partner rozpoczynającego na kole), aż piłka ruszy ze środka;
+gdy rozpoczyna ŁKS, sterowanie przechodzi na zawodnika przy piłce, a bez podania przez 3 s podanie otwierające
+wykonuje się samo. Podanie od partnera bramkarz przyjmuje nogą (bez parady i chwytu); w kamerze z boku sterowanie
+przechodzi na niego i można z nim wyjść w pole. Trzymane Y / R przy ataku rywala: bramkarz wybiega do napastnika —
+wybiera piłkę spod nóg, mija się z nią albo fauluje (karny i żółta kartka). Bramkarza z piłką w rękach nikt nie atakuje (rywale stoją 6 m dalej). Podanie po
 ziemi jest lekko dociągane pod nogę adresata (ostatnie 2 m), adresat i zawodnik bez rywala w pobliżu przyjmują piłkę
 z nieco dalszego zasięgu, a piłka dotacza się wtedy do stopy. Przy prowadzeniu (chód, bieg, sprint, obroty) piłki się nie traci —
 tracą ją tylko podanie, strzał, rywal i pchnięcie; dotknięcie w zasięgu wypadu nogi, wolno i w obrotach piłka przy
@@ -244,7 +247,10 @@ otwiera się przy wyjściu na murawę.
 Komentarz (`src/commentary.ts`, tylko wariant `?sv` / `make dev-run`): nazwisko zawodnika przy przejęciu piłki
 i odbiorze, wycięte z odczytu składów przed meczem w transmisji Canal+ z 8.11.1997, oraz okrzyki komentatorów z tego
 meczu: „uwaga”, „groźnie pod polem karnym” (akcja pod polem karnym, raz na atak), „strzelał!”, „uwaga i bramka!”,
-„ogromne zamieszanie i nie ma bramki” (parada), „no i proszę” (chwyt bramkarza), „rzut rożny”, „żółta kartka”.
+„ogromne zamieszanie i nie ma bramki” (parada), „no i proszę” (chwyt bramkarza), „rzut rożny”, „żółta kartka”;
+w tunelu „ŁKS, Widzew… po raz pierwszy w historii łódzkich derby spotyka się lider i wicelider” albo „zaczynają się
+łódzkie derby”, po golu ŁKS „w tej chwili nowym liderem jest zespół Łódzkiego Klubu Sportowego”, po golu Widzewa
+„tak jest!”.
 Cicho, w paśmie telewizyjnym, nigdy dwie wypowiedzi naraz. Nagrania (cudze) tylko w szyfrogramie
 `public/assets/komentarz_sv.enc`; cięcie po znacznikach słów z transkrypcji Whisper, `tools/komentarz/build.sh`.
 

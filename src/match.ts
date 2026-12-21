@@ -198,8 +198,8 @@ export class Match {
   private offside: { team: Team; set: Set<Player>; passer: Player; t: number } | null = null;
 
   /** zmiana sterowanego zawodnika (kamera telewizyjna): poprzedni wraca pod AI */
-  private switchTo(p: Player) {
-    if (p === this.user || (p === this.home.players[0] && this.keeperHold !== p)) return;
+  private switchTo(p: Player, force = false) {
+    if (p === this.user || (p === this.home.players[0] && this.keeperHold !== p && !force)) return;
     const old = this.user;
     old.pace = PACE;
     old.crouch = 0;
@@ -291,7 +291,8 @@ export class Match {
     this.cheer('home', 'Clap', 4);
     this.cheer('away', 'Clap', 4);
     this.crowdAudio.quiet();
-    void this.commentary.load();
+    // komentator w tunelu, przed spikerem stadionu („kto wygra mecz?” przy wejściu drużyn)
+    void this.commentary.load().then(() => { if (session === this.session && this.phase === 'tunnel') this.commentary.say('wejscie', 1, true); });
     void this.crowdAudio.start();
     this.tifo.setVisible(true);
     await this.wait(5, session);
@@ -446,6 +447,13 @@ export class Match {
     // rozpoczęcie: rywal rozpoczynającego czeka, aż piłka ruszy ze środka (podanie, prowadzenie)
     if (this.kickoffWait) {
       this.kickoffT += dt;
+      // gracz nie rozpoczął przez 3 s: podanie otwierające do partnera na kole wykonuje się samo
+      if (this.kickoffT > 3 && this.kickoffTeam === this.home && !this.user.busy && this.ball.position.distanceTo(_v.set(0, this.ball.position.y, 0)) < 1) {
+        const mate = this.home.players.find((q, i) => i >= 9 && q !== this.user) ?? this.home.players[8];
+        this.owner = this.user;
+        this.aiPass(this.user, mate);
+        this.kickoffT = -10;
+      }
       if (this.phase !== 'play' || this.ball.position.distanceTo(_v.set(0, this.ball.position.y, 0)) > 1.0 || this.kickoffT > 25) this.kickoffWait = null;
     }
     const playing = this.phase === 'play' || this.phase === 'dead';
@@ -534,7 +542,7 @@ export class Match {
       return;
     }
     if (this.keeperHold === u) { this.userKeeper(dt); return; }
-    if (u === this.home.players[0]) {
+    if (u === this.home.players[0] && this.owner !== u) {
       const m = this.nearestMate(u, this.home, 120);
       if (m) { this.switchTo(m); return; }
     }
@@ -1196,7 +1204,7 @@ export class Match {
     }
     // przyjęcie (kamera telewizyjna: sterowanie przechodzi na partnera, który przejął piłkę)
     if (this.lastTouch !== best) { this.note(`${this.who(best)} przejmuje`); this.commentary.name(this.who(best)); }
-    if (isSideCam(this.fp.mode) && this.teamOf(best) === this.home) this.switchTo(best);
+    if (isSideCam(this.fp.mode) && this.teamOf(best) === this.home) this.switchTo(best, true);
     this.receiver = null;
     this.owner = best;
     this.lastTouch = best;
@@ -1412,7 +1420,9 @@ export class Match {
     const cover = offTeam.players.filter((q) => q !== off && q !== offTeam.players[0] && !this.sentOff.has(q) && q.pos.z * a > vz).length;
     const dogso = hadBall && goalDist < 32 && cover === 0;
     let card: 'yellow' | 'red' | null = null;
-    if (dogso) card = 'red';
+    const spot0 = victim.pos;
+    const inBox0 = Math.abs(spot0.x) < 20.16 && spot0.z * offTeam.side > PITCH.halfL - 16.5;
+    if (dogso) card = inBox0 && kind !== 'shove' ? 'yellow' : 'red';   // (w polu karnym próba gry piłką: karny i żółta)
     else if (kind === 'slide' && behind) card = Math.random() < 0.9 ? 'red' : 'yellow';
     else if (kind === 'slide') card = Math.random() < (this.clock < 15 * 60 ? 0.06 : 0.2) ? 'yellow' : null;
     else if (kind === 'shove') card = Math.random() < (behind ? 0.15 : 0.05) ? 'yellow' : null;
@@ -1662,6 +1672,9 @@ export class Match {
     const fans: Side = scorers === this.home ? 'home' : 'away';
     this.crowdAudio.goal(fans);
     this.commentary.say('gol', 1, true);
+    // po okrzyku: dla ŁKS „nowym liderem jest Łódzki Klub Sportowy”, dla Widzewa „tak jest!”
+    const scorersHome = this.home.side !== side;
+    setTimeout(() => { if (this.active && this.phase === 'goal') this.commentary.say(scorersHome ? 'gollks' : 'golwid', 0.8, true); }, 2300);
     // race po golu (losowo), flagi, stroboskopy; czasem raca w sektor rywala
     if (fans === 'home') {
       this.tifo.flags(40);
@@ -1954,7 +1967,9 @@ export class Match {
         // bramkarz rywali z piłką w rękach: nikt nie podbiega bliżej niż 6 m
         const kh = this.keeperHold;
         if (kh && this.teamOf(kh) !== team && target.distanceTo(kh.pos) < 6) target.copy(kh.pos).add(_w.subVectors(target, kh.pos).setY(0).setLength(6));
-        // rozpoczęcie przez rywali: do pierwszego zagrania na własnej połowie i poza kołem środkowym
+        // rozpoczęcie: drużyna rozpoczynająca stoi na swoich miejscach (partner na kole czeka na podanie), rywale na
+        // własnej połowie i poza kołem środkowym, aż piłka ruszy
+        if (this.kickoffWait && !waiting) target.copy(p.pos);
         if (waiting) {
           if (target.z * team.side < 0.6) target.z = team.side * 0.6;
           const r = Math.hypot(target.x, target.z);
@@ -2271,6 +2286,35 @@ export class Match {
       this.keeperKick(gk, team, opp);
       return;
     }
+    // wyjście do napastnika (gracz trzyma Y / R): bramkarz ŁKS szarżuje na rywala z piłką pod bramką
+    const att = this.owner;
+    const br = this.brains.get(gk)!;
+    if (team === this.home && this.fp.intent.rush && att && this.teamOf(att) === opp && br.tackle <= 0
+      && Math.hypot(att.pos.x, att.pos.z - team.side * PITCH.halfL) < 32) {
+      const d = att.pos.distanceTo(gk.pos);
+      _v.subVectors(att.pos, gk.pos).setY(0);
+      gk.accel = 14;
+      gk.steer(_v.setLength(6.8), yawTo(gk.pos, att.pos));
+      if (d < 1.4) this.keeperSmother(gk, att, team);
+      return;
+    }
+    // podanie od partnera (też mocne): przyjęcie nogą jak zwykłe podanie — bez parady i chwytu (przepis o podaniu do
+    // bramkarza); piłkę przejmuje kod przyjęcia, a w kamerze z boku sterowanie przechodzi na bramkarza
+    const lt = this.lastTouch;
+    const backPass = !!lt && lt !== gk && this.teamOf(lt) === team && !this.owner && !this.ball.held;
+    const toGk = _w.subVectors(gk.pos, b.position).setY(0);
+    const coming = this.receiver?.p === gk || (flat(this.ball.vel) > 1.5 && toGk.length() < 35 && toGk.dot(_u.copy(this.ball.vel).setY(0)) > 0.8 * toGk.length() * flat(this.ball.vel));
+    // (rykoszet od obrońcy mocno w światło bramki: to już nie podanie — bramkarz broni)
+    const bvz = this.ball.vel.z, tLine = Math.abs(bvz) > 0.5 ? (team.side * PITCH.halfL - b.position.z) / bvz : -1;
+    const intoGoal = flat(this.ball.vel) > 12 && tLine > 0 && Math.abs(b.position.x + this.ball.vel.x * tLine) < GOAL.half + 0.5;
+    if (backPass && coming && !intoGoal && !(this.restart && !this.restart.taken)) {
+      const bv = this.ball.vel;
+      const t = Math.abs(bv.z) > 0.5 ? THREE.MathUtils.clamp((gk.pos.z - b.position.z) / bv.z, 0, 1.2) : 0;
+      _v.set(b.position.x + bv.x * t * 0.8, 0, b.position.z + bv.z * t * 0.8).sub(gk.pos).setY(0);
+      gk.accel = 12;
+      gk.steer(_v.lengthSq() > 0.04 ? _v.setLength(Math.min(5, _v.length() * 2.5)) : _v.set(0, 0, 0), yawTo(gk.pos, b.position));
+      return;
+    }
     // strzał na bramkę: gdzie piłka przetnie płaszczyznę bramkarza i kiedy
     if (this.saveAt && this.saveAt.gk === gk) {
       this.saveAt.t -= dt;
@@ -2299,7 +2343,7 @@ export class Match {
     gk.accel = 12;
     gk.steer(d > 0.2 ? _v.multiplyScalar(Math.min(speed, d * 2.5) / d) : _v.set(0, 0, 0), yawTo(gk.pos, b.position));
     // piłka przy bramkarzu w polu karnym: chwyta rękami
-    if (inBox && !this.owner && b.position.distanceTo(gk.pos.clone().setY(0.5)) < 1.0 && b.position.y < 2.2) this.keeperCatch(gk);
+    if (inBox && !this.owner && !backPass && b.position.distanceTo(gk.pos.clone().setY(0.5)) < 1.0 && b.position.y < 2.2) this.keeperCatch(gk);
   }
 
   /** parada: chwyt, gdy piłka blisko tułowia, inaczej rzut w bok; ratuje, jeśli dłonie zdążą do piłki */
@@ -2373,6 +2417,33 @@ export class Match {
         }
       }
     });
+  }
+
+  /** bramkarz przy napastniku: wybiera piłkę spod nóg, fauluje (karny) albo mija się z nią i leży */
+  private keeperSmother(gk: Player, att: Player, team: Team) {
+    const br = this.brains.get(gk)!;
+    br.tackle = 2.5;
+    const dx = (att.pos.x - gk.pos.x) * -team.side;
+    const clip = dx > 0 ? 'GkDiveRight' : 'GkDiveLeft';
+    const r = Math.random();
+    // (osłona i zwód napastnika utrudniają; z boku łatwiej)
+    const claim = 0.55 * (this.shielding && att === this.user ? 0.6 : 1);
+    if (r < claim) {
+      this.owner = null;
+      this.brains.get(att)!.noTouch = 1;
+      gk.perform('GkCatchLow', { timeScale: 1.5 });
+      this.keeperCatch(gk);
+      this.note(`${this.who(gk)} wybiera piłkę spod nóg ${this.who(att)}`);
+    } else if (r < claim + 0.2) {
+      gk.perform(clip, { timeScale: 1.3 });
+      this.knockDown(att, _v.subVectors(att.pos, gk.pos).setY(0).setLength(1.5), att.has('FallTackle') ? 'FallTackle' : 'Trip', 2);
+      this.foul(gk, att, 'tackle', false, true);
+    } else {
+      // minął się z piłką: leży, napastnik ma wolną drogę
+      gk.perform(clip, { timeScale: 1.2 });
+      br.down = 1.6;
+      this.note(`${this.who(gk)} mija się z piłką`);
+    }
   }
 
   private keeperCatch(gk: Player) {

@@ -41,7 +41,8 @@ L10 445.85 446.49
 L11 448.87 449.43
 L15 450.57 451.03
 NAMES
-# okrzyki: rodzaj_numer, od, do („tekst”)
+# okrzyki: rodzaj_numer, od, do („tekst”); wejscie_* — przy wyjściu drużyn („ŁKS, Widzew… lider i wicelider”,
+# „zaczynają się łódzkie derby”), gollks_* / golwid_* — po golu („nowym liderem jest ŁKS”, „tak jest!”)
 while read -r key a b; do cut "$a" "$b" "$key"; done <<'CALLS'
 uwaga_0 2644.80 2645.55
 uwaga_1 2209.00 2209.45
@@ -57,6 +58,10 @@ pudlo_0 2623.85 2625.65
 pudlo_1 3099.05 3100.40
 rozny_0 1255.50 1256.22
 kartka_0 2998.95 3000.65
+wejscie_0 594.70 605.40
+wejscie_1 645.55 652.95
+gollks_0 5108.75 5113.40
+golwid_0 6327.50 6328.60
 CALLS
 python3 - <<'PY'
 import json, os
