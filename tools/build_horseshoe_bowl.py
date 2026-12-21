@@ -82,6 +82,8 @@ def build_pitch_and_track(col, mats):
     # Trawiaste wnętrze bieżni (łuki za bramkami), 2 cm pod płytą boiska
     bm_in = bmesh.new()
     bm_in.faces.new([bm_in.verts.new((x, y, -0.02)) for x, y, _, _ in stadium_path(37.0, 180.0, -180.0, close_west=True)])
+    bm_in.normal_update()
+    bmesh.ops.reverse_faces(bm_in, faces=[f for f in bm_in.faces if f.normal.z < 0])   # ścieżka zgodnie z zegarem
     mesh_in = bpy.data.meshes.new("Murawa_Wnetrze_Biezni_Mesh")
     bm_in.normal_update()
     bm_in.to_mesh(mesh_in)
@@ -161,7 +163,7 @@ def build_pitch_lines(col, mats):
         v1 = bm.verts.new((p1[0] + nx, p1[1] + ny, Z_LINE))
         v2 = bm.verts.new((p2[0] + nx, p2[1] + ny, Z_LINE))
         v3 = bm.verts.new((p2[0] - nx, p2[1] - ny, Z_LINE))
-        bm.faces.new([v0, v1, v2, v3])
+        bm.faces.new([v0, v3, v2, v1])      # normalna w górę (glTF i tak rysuje obie strony, FBX w Unity — nie)
         
     def add_circle_ring(cx, cy, radius, num_segs=48, start_ang=0.0, end_ang=2.0*math.pi):
         d_ang = (end_ang - start_ang) / num_segs

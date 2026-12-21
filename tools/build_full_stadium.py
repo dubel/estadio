@@ -405,22 +405,47 @@ def join_seat_groups():
         print(f"Krzesełka {root.name}: {len(seats)} połączone, {len(seats[0].data.polygons)} ścian")
 
 
+def bake_world_transforms():
+    """
+    Transformacje świata wypalone w siatki, wszystkie obiekty z transformacją jednostkową; hierarchia
+    (np. Trybuna_Glowna_Root) zostaje do porządku i nazw. Stadion w Unity jest wtedy w układzie świata bez obrotów
+    węzłów (static batching, lightmapy, proste testy granic).
+    """
+    objs = list(bpy.context.scene.objects)
+    world = {o: o.matrix_world.copy() for o in objs}
+    for o in objs:
+        if o.type == 'MESH' and o.data.users > 1:
+            o.data = o.data.copy()
+    for o in objs:
+        if o.type != 'MESH':
+            continue
+        o.data.transform(world[o])
+        if world[o].determinant() < 0:           # lustro odwraca kolejność wierzchołków
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+            bm.to_mesh(o.data)
+            bm.free()
+    identity = mathutils.Matrix.Identity(4)
+    for o in objs:
+        o.matrix_parent_inverse = identity
+        o.matrix_basis = identity
+
+
 def export_fbx(path):
     """
     Eksport dla Unity (docs/UNITY_MIGRACJA.md, rozdz. 6): FBX w metrach, bez wypalonego AO (Unity wypala własne
     światło) i bez zapisu .blend. Osie: Unity (x, y, z) = Blender (x, z, y) — x na wschód, y w górę, z na północ,
-    czyli three (x, y, -z). Importer Unity czyta osie z nagłówka FBX i sam je przelicza, a wynik jest obrócony
-    o 180° wokół pionu (wschód na -x, północ na -z) niezależnie od axis_forward; dlatego korzenie sceny obracamy
-    przed eksportem o 180° wokół Z. Sprawdza to StadiumControlPointsTests w estadio-unity.
+    czyli three (x, y, -z): eksport bez bake_space_transform (psuł węzły zagnieżdżone — krzesełka trybuny głównej
+    stały pionowo w niebie), konwersję osi piecze importer Unity (bakeAxisConversion w StadiumImport). Z
+    bake_space_transform stadion wychodził też obrócony o 180° wokół pionu. Sprawdza StadiumControlPointsTests.
     Tekstury kopiowane obok pliku (path_mode COPY), importer Unity znajduje je po ścieżce względnej.
     """
     # Pnie jako niewidoczna siatka kolizji spaceru (src/main.ts) — mecz w Unity jej nie używa
     for obj in [o for o in bpy.data.objects if o.name == "Drzewa_Pnie_Kolizje"]:
         bpy.data.objects.remove(obj, do_unlink=True)
     join_seat_groups()
-    turn = mathutils.Matrix.Rotation(math.pi, 4, 'Z')
-    for obj in [o for o in bpy.context.scene.objects if o.parent is None]:
-        obj.matrix_world = turn @ obj.matrix_world
+    bake_world_transforms()
     path = os.path.abspath(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     print(f"Eksportowanie FBX (era {ERA}) do: {path} ...")
@@ -433,7 +458,7 @@ def export_fbx(path):
         apply_scale_options='FBX_SCALE_ALL',
         axis_forward='-Z',              # (domyślne osie Blendera dla FBX)
         axis_up='Y',
-        bake_space_transform=True,
+        bake_space_transform=False,     # (True psuł węzły zagnieżdżone; konwersję osi piecze importer Unity)
         mesh_smooth_type='OFF',
         use_tspace=False,
         path_mode='COPY',
