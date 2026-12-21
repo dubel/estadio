@@ -133,6 +133,7 @@ def export(path):
         axis_up='Y',
         bake_space_transform=False,
         mesh_smooth_type='OFF',
+        colors_type='LINEAR',           # (kolor wierzchołków jak COLOR_0 w glTF: shader mnoży albedo liniowo)
         use_tspace=False,
         path_mode='COPY',
         embed_textures=False,
