@@ -67,7 +67,12 @@ PROFILES = {
 }
 PROFILE = os.environ.get("PLAYER_MODEL", "man")
 P = PROFILES[PROFILE]
-OUTP = os.path.join(OUT, PROFILE)
+# Port Unity (../estadio-unity, tools/import-players.sh): dodatkowe klipy Mixamo spoza gry webowej (cieszynki)
+# z MIXAMO_EXTRA (katalog), ich biegi w miejscu z MIXAMO_EXTRA_IN_PLACE (lista po przecinku), wynik w PLAYERS_OUT
+# zamiast build/players/<profil>. Bez tych zmiennych wynik dla weba jest taki sam jak dotąd.
+OUTP = os.environ.get("PLAYERS_OUT") or os.path.join(OUT, PROFILE)
+MIXAMO_EXTRA = os.environ.get("MIXAMO_EXTRA", "")
+IN_PLACE |= {n for n in os.environ.get("MIXAMO_EXTRA_IN_PLACE", "").split(",") if n}
 
 
 # ---------------------------------------------------------------------------------------------------- model
@@ -511,7 +516,8 @@ def main():
             decimate(ms[mat], tris)
     ref = reference(arm)
     speeds, clips = {}, []
-    for f in sorted(glob.glob(os.path.join(ROOT, "build/mixamo/*.fbx"))):
+    extra = sorted(glob.glob(os.path.join(MIXAMO_EXTRA, "*.fbx"))) if MIXAMO_EXTRA else []
+    for f in sorted(glob.glob(os.path.join(ROOT, "build/mixamo/*.fbx"))) + extra:
         n = os.path.splitext(os.path.basename(f))[0]
         frames, v = retarget(arm, f, n, n in IN_PLACE, floor, ref)
         clips.append(n)
