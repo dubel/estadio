@@ -68,7 +68,7 @@ w wersji webowej; ewentualny powrót w Unity to osobna decyzja po zakończeniu p
 
 - Link „otwórz i graj” — zostaje wersja webowa.
 - HMR z Vite. Zamiast tego pętla `unity.sh setup/build/shot` (ok. 35–45 s na krok wg yacht-unity).
-- Harness trailera na puppeteerze — w Unity własny tryb przechwytywania klatek (faza 10).
+- Trailer (harness na puppeteerze): w wersji Unity na razie nie robimy (decyzja użytkownika 2026-12-22).
 
 ---
 
@@ -181,7 +181,7 @@ Flagi playera (jedna klasa `Config`):
 - `-seed N` — RNG symulacji;
 - `-weather fair|hot|fog|storm` i `-night`;
 - `-keys "Space@1.2;KeyD@1.5-2.0"` (zegar gry), `-pad "0.3:ls=0,1;1.0:a"` (wirtualny pad);
-- `-shot plik.png -state plik.json`, `-capture katalog -fps 60` (klatki do trailera);
+- `-shot plik.png -state plik.json`;
 - `-sv` (wariant prywatny, hasło z env), `-mute`, `-radar`, `-hints`.
 
 JSON stanu (`-state`): faza, zegar, wynik, piłka (pozycja, prędkość, właściciel), sterowany zawodnik, wszyscy
@@ -237,11 +237,11 @@ Decyzja:
   dynamicznych w promieniu ~60 m od kamery.
 - **Dwa scenariusze światła**: dzień (słońce) i noc (4 maszty jupiterów, 30–40 reflektorów każdy zgrupowany
   w 1 spot na maszt na potrzeby realtime cieni piłkarzy, a pełny zestaw do wypalenia). Mechanizm: Adaptive Probe
-  Volumes z Lighting Scenarios (blend dzień↔noc dla zachodu słońca w orbicie z trailera) + osobne zestawy
+  Volumes z Lighting Scenarios (blend dzień↔noc dla zachodu słońca w orbicie) + osobne zestawy
   lightmap przełączane skryptem. Spike w fazie 0 rozstrzyga: APV per-pixel na statycznej geometrii (prostsze,
   płynny blend) vs lightmapy + APV tylko dla dynamicznych (taniej na GPU).
 - Pogoda: profile `Volume` + parametry mgły + intensywność/kolor słońca + niebo (Procedural Skybox albo własny
-  shader nieba; HDRI pochmurne z `public/assets/env`). Pora dnia ciągła tylko w trybie orbity/trailera.
+  shader nieba; HDRI pochmurne z `public/assets/env`). Pora dnia ciągła tylko w trybie orbity.
 - Bez wypalania w trakcie gry. `LightingBake.cs` z CLI (`unity.sh bake`), wynik commitowany.
 - Pułapki KB: `DynamicGI.UpdateEnvironment()` w playerze nie odświeża `ambientProbe` ani odbić; sonda odbić z
   własnego nieba ma teksturę dopiero klatkę po `RenderProbe`; `RenderSettings.fogColor` jako `.gamma`;
@@ -693,12 +693,11 @@ kibiców, MSAA) bez restartu; test EditMode na zapis/odczyt ustawień i migracj�
 `side_widzew` (gracz Widzewa: rozpoczęcie, auto-podanie, przełączanie, bramkarz), `two_players`, `ai_vs_ai`
 (pełny mecz bez wejścia, kamera śledzi piłkę, pauza z dowolnego urządzenia).
 
-### Faza 10 — trailer i wydanie (1–2 sesje)
+### Faza 10 — wydanie (1 sesja)
 
-- `-capture katalog -fps 60` (`Time.captureFramerate`, zrzut klatek, zdarzenia do logu) zastępuje harness
-  puppeteerowy; skrypt ujęć jako JSON (`-script`); kompozycja i muzyka zostają w Pythonie
-  (`zdjecia/trailer/`, prywatne).
 - Buildy Linux/Windows, `README`, `CREDITS`.
+- Trailera w wersji Unity na razie nie robimy (decyzja użytkownika 2026-12-22): bez trybu `-capture`, skryptu
+  ujęć i kompozycji; trailer zostaje przy wersji webowej.
 
 **Razem: ok. 22–29 sesji** (bez wycieczki, z dostosowaniem stadionu do 1998 r., opcjami i wyborem strony). Port yacht-unity był szacowany na 10–14 dni przy podobnej skali kodu; tu więcej
 pracy w animacji, AI i parytecie balansu, mniej w fizyce i shaderach (brak oceanu).
