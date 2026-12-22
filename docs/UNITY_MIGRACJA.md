@@ -20,7 +20,7 @@ Dokument jest punktem startowym nowej sesji. Po założeniu repo Unity przenosim
 | Źródło geometrii | dalej buildery Blendera w `estadiodagruz/tools`, nowy eksport FBX dla Unity | jedno źródło prawdy, bez przepisywania 15 builderów |
 | Postacie | FBX Humanoid (Blender) z klipami Mixamo, odtwarzane przez `PlayableGraph` (port semantyki `AnimationMixer`), IK ręczne w `LateUpdate` | parytet z `team.ts`, prosta powtórka; pułapki glTFast z animacją (KB) |
 | Symulacja | czysty C# w układzie współrzędnych z TS, stały krok 120 Hz, ziarnisty RNG | testy zgodności z TS liczba w liczbę, determinizm zrzutów |
-| Kamery | Cinemachine 3 (action, tv, follow) + własna kamera z oczu | blending, szyny, tłumienie za darmo |
+| Kamery | Cinemachine 3: tylko action i tv (jak FIFA/PES; bez kamery z oczu i zza zawodnika) | blending, szyny, tłumienie za darmo |
 | Światło | wypalone GI stadionu (Progressive GPU, Shadowmask), słońce i jupitery realtime z cieniem tylko dla dynamicznych | największy realny zysk jakości vs web |
 | UI | UI Toolkit (runtime), nawigacja padem z Input System | menu, pauza, HUD, radar |
 | Input | Input System only (`activeInputHandler = 1`), jedna klasa `EstadioInput` (wzorzec `MirInput`), jedna instancja na urządzenie przypisane do drużyny | KB, ADR-16 |
@@ -173,7 +173,7 @@ Kopia `tools/unity.sh` z yacht-unity (lessons/unity-workflow.md), polecenia:
 
 Flagi playera (jedna klasa `Config`):
 
-- `-cam action|tv|follow|fp` i `-camh 1..3` (wysokość action/tv), `-campose x,y,z,yaw,pitch` (kamera wolna);
+- `-cam action|tv` i `-camh 1..3` (wysokość action/tv), `-campose x,y,z,yaw,pitch` (kamera wolna);
 - `-t sekundy` — zamrożony czas gry; `-frames N` — ile klatek symulować przed zrzutem;
 - `-phase tunnel|walkout|lineup|kickoff|play|...` i `-clock mm:ss`, `-score 1:0`;
 - `-scenario nazwa` — gotowe sytuacje (rozdz. 11): `pass_press`, `kickoff_lks`, `backpass`, `rush`, `freekick_edge`,
@@ -323,11 +323,11 @@ Decyzja:
 - `action` (domyślna): Cinemachine z celem = punkt między piłką a sterowanym, wysokości 19/25/33 m
   (`ACTION_HEIGHTS`), ujęcie z wylotu tunelu, gdy fokus x < −38.
 - `tv`: kamera na szynie wzdłuż trybuny głównej (`CinemachineSplineDolly`), wysokości jak web.
-- `follow`: orbitalna za zawodnikiem („Pro”).
-- `fp`: własny skrypt — kamera w kości głowy (wygładzona), głowa ukryta (`ShadowsOnly` na rendererze głowy albo
-  shader z maską), mysz/prawa gałka, tułów za spojrzeniem.
+- Tylko te dwie (decyzja użytkownika, 22.12.2026): gra z boku jak FIFA/PES. Kamery z oczu (`fp`) i zza zawodnika
+  (`follow`) z weba nie są portowane; mapowanie gałki zawsze jak w kamerach bocznych (prawa gałka pcha piłkę),
+  mysz nie obraca widoku.
 - Powtórka i przerywniki (tunel, wyjście, ustawienie, kartka, gol): zestaw `CinemachineCamera` z priorytetami,
-  przełączane z `CameraDirector` po zdarzeniach. `isSideCam()` = action lub tv (zmienia mapowanie gałki).
+  przełączane z `CameraDirector` po zdarzeniach. (`isSideCam()` z weba zawsze prawdziwe.)
 
 ### ADR-9. Audio
 
@@ -439,9 +439,9 @@ Zakładki i opcje:
 
 | Zakładka | Opcje |
 |---|---|
-| Obraz | tryb (okno / pełny ekran bez ramki / wyłączny), rozdzielczość, monitor, VSync, limit FPS (30/60/120/bez), jasność (gamma), pole widzenia kamery z oczu |
+| Obraz | tryb (okno / pełny ekran bez ramki / wyłączny), rozdzielczość, monitor, VSync, limit FPS (30/60/120/bez), jasność (gamma) |
 | Grafika | preset (Niska / Średnia / Wysoka / Ultra / Własne); skala renderu (auto adaptacyjna z `src/quality.ts` albo stała 50–100%); upscaler (brak / STP / FSR 1); antyaliasing (brak / MSAA 2× / 4× / 8× / TAA); jakość cieni (rozdzielczość, kaskady 1–4, dystans realtime); cienie kontaktowe piłkarzy; jakość tekstur (mip limit); filtrowanie anizotropowe; LOD bias (drobnica stadionu, piłkarze); gęstość tłumu (25 / 50 / 100%) i animacja tłumu; oprawa (race, liczba świateł z rac 0–16, dym, stroboskopy); efekty pogody (gęstość deszczu, błyskawice); post: bloom, rozproszenie jupiterów, ziarno, winieta, aberracja (domyślnie wył.), motion blur (domyślnie wył.); SSAO (jeśli spike pokaże zysk na tle wypalonego AO); jakość murawy (detal źdźbeł); otoczenie (publiczne / zdjęciowe 2011 w wariancie prywatnym / wyłączone) |
-| Kamera | domyślna kamera (action / tv / follow / fp), wysokość action i tv (3 stopnie), drgania kamery, powtórki (zawsze / tylko gole / wył.) |
+| Kamera | domyślna kamera (action / tv), wysokość action i tv (3 stopnie), drgania kamery, powtórki (zawsze / tylko gole / wył.) |
 | Audio | głośność: ogólna, tłum, efekty, komentarz (prywatny), pogoda; komentarz wł./wył.; dźwięk w tle po utracie fokusu |
 | Sterowanie | mapowanie klawiszy i pada (Input System rebinding, zapis w ustawieniach), czułość myszy i prawej gałki, odwrócenie osi Y, martwa strefa gałek, wibracje pada (Input System haptics: strzał, odbiór, gol) |
 | Gra | długość połowy (dziś stała w `match.ts` — kilka wartości do wyboru, zegar meczu skalowany jak w webie), podpowiedzi sterowania (domyślnie wył.), radar (wł./wył., przezroczystość, rozmiar), nazwisko i kondycja nad zawodnikiem, strzałka celowania, przełączanie zawodnika (auto jak w FIFA / ręczne) |
@@ -481,8 +481,8 @@ Decyzja:
   `InputUser.PerformPairingWithDevice`; mysz należy do slotu klawiatury. Pauza i pominięcie przerywnika z każdego
   urządzenia.
 - Kamera:
-  - 1 gracz — jak dziś (domyślnie action; tunel z oczu jego zawodnika, także zawodnika Widzewa);
-  - 2 graczy — wspólna kamera action/tv (fp i follow wyłączone), środek kadru między piłką a oboma sterowanymi;
+  - 1 gracz — domyślnie action (wyjście z tunelu ujęciem z boku, nie z oczu), także za zawodnika Widzewa;
+  - 2 graczy — wspólna kamera action/tv, środek kadru między piłką a oboma sterowanymi;
     znaczniki nad sterowanymi w barwach drużyn, na radarze obwódki obu;
   - AI vs AI — tryb widza: kamera tv/action za piłką, przerywniki i powtórki jak w meczu, HUD bez paska siły
     i kondycji sterowanego; dowolny przycisk otwiera pauzę (z niej powrót do wyboru strony).
@@ -652,7 +652,7 @@ strzałów, fauli, kartek, spalonych, rogów w przedziałach z `tools/match_trac
 
 ### Faza 5 — kamery, HUD, przerywniki (2 sesje)
 
-- Cinemachine: action (domyślna), tv, follow, fp; wysokości (Z); ujęcie z tunelu.
+- Cinemachine: action (domyślna) i tv; wysokości (Z); ujęcie z tunelu.
 - Przerywniki: tunel, wyjście, ustawienie, gol, kartka, powtórka z kilku kamer.
 - UI Toolkit: tablica, komunikaty, pasek siły, kondycja, podpowiedzi (domyślnie off), radar (H), strzałka celowania
   (tylko gdy sterowany ma piłkę albo wolna w zasięgu, albo przy stałym fragmencie użytkownika), menu, pauza (pad).
@@ -742,8 +742,7 @@ z `src/gamepad.ts` (0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 View, 9 Menu, 
 | prostopadła; bez piłki przy ataku rywala pod naszą bramką (trzymane): wyjście bramkarza do napastnika | R | Y |
 | prostopadła górą (nad obrońcami; z RB mocna) | T | LB + Y |
 | przepchnięcie / wślizg / główka wprost | E / Q / Spacja | — |
-| rozglądanie (z oczu), obrót kamery (za zawodnikiem) | mysz | prawa gałka |
-| kamera: akcja (domyślna) → z oczu → za zawodnikiem → telewizyjna | V | View |
+| kamera: akcja (domyślna) ↔ telewizyjna | V | View |
 | zmiana zawodnika (kamera telewizyjna, bez piłki): partner najbliżej piłki | Tab | LB |
 | odległość kamery akcji / wysokość telewizyjnej: trzy stopnie | Z | krzyżak ↑ ↓ |
 | pressing drużyny: niski / średni / wysoki | ← → | krzyżak ← → |
@@ -752,7 +751,7 @@ z `src/gamepad.ts` (0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 View, 9 Menu, 
 | pauza (tam też kamera, odległość kamery, radar, podpowiedzi sterowania — domyślnie wyłączone) | Esc | Menu |
 | pominięcie wstępu, przerywnika z kartką, cieszynki i powtórki | Enter | A |
 
-Szczegóły kontekstowe (bramkarz, stałe fragmenty, kamera z oczu vs z zewnątrz) w `src/fp.ts` i `src/match.ts`. `EstadioInput`
+Szczegóły kontekstowe (bramkarz, stałe fragmenty) w `src/fp.ts` i `src/match.ts`. `EstadioInput`
 zwraca intencje (`move`, `sprint`, `look`, `pass`, `lob`/`cross`, `through`, `throughLob`, modyfikator `hard` (RB),
 `shoot` z `power`, `finesse`, `slide`, `shove`, `header`, `shield`, `rush`, `knock`, `switch`, `pressStep`, `cam`,
 `camHeight`, `pause`, `skip`); sim nie wie o urządzeniach. Przy dwóch graczach każdy ma własną instancję
@@ -806,7 +805,7 @@ Mecz:
 - [ ] tunel z marszem, tumultem i komentarzem „wejście” (prywatny), wyjście drużyn, ustawienie w rzędzie, rozbiegnięcie
 - [ ] rozpoczęcie: drużyna rozpoczynająca, druga poza kołem, auto-podanie po 3 s, po golu drużyna, która straciła gola
 - [ ] zegar, połowy, przerwa, koniec; zmiana stron
-- [ ] kamery: action (domyślna, 3 wysokości, ujęcie z tunelu), tv (3 wysokości), follow, fp
+- [ ] kamery: action (domyślna, 3 wysokości, ujęcie z tunelu), tv (3 wysokości)
 - [ ] prowadzenie bez utraty (piłka przy stopie, `owner = null` dopiero > 4 m), zwody (StrafeL/R), cofnięcie piłki
 - [ ] osłona (LT/Alt, nisko na nogach), knock prawą gałką w kamerach bocznych
 - [ ] podania: krótkie szybkie z oceną linii, prostopadłe, długie, dośrodkowania; przyciąganie odbiorcy tylko na ostatnich 2 m
