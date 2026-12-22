@@ -56,14 +56,15 @@ def to_px(x, z):
     return ((x + KIT_HALF) / (2 * KIT_HALF) * w, (KIT_Z1 - z) / (KIT_Z1 - KIT_Z0) * SIZE)
 
 
-def front():
+def front(base=WHITE, side=RED, check=RED, crest_color=RED):
+    """`base`, `side`, `check`, `crest_color`: kolory wariantów (KITS_EXTRA); domyślnie biała koszulka"""
     X, Z = grid()
     img = np.empty(X.shape + (3,), np.uint8)
-    img[:] = WHITE
+    img[:] = base
     ax = np.abs(X)
     body = (Z >= 0) & (Z < ARMPIT)
     # czerwone boki
-    img[body & (ax > PANEL)] = RED
+    img[body & (ax > PANEL)] = side
     # szachownica wzdłuż boku, lekko zbiegająca się ku górze (repliki: od dołu koszulki pod pachę i wyżej, w pasy)
     inner = PANEL - BAND + 0.018 * (Z / ARMPIT)
     col = (ax - inner) / SQUARE
@@ -71,7 +72,7 @@ def front():
     band = body & (col >= 0) & (col < 2) & (ax <= PANEL + 0.018 * (Z / ARMPIT))
     dark = ((np.floor(col) + row) % 2) == 0
     img[band & (col < 1) & dark] = BLACK
-    img[band & (col >= 1) & dark] = RED
+    img[band & (col >= 1) & dark] = check
     # falujące czarno-białe paski: ukośny pas od kołnierza do szczytu szachownicy (na zewnątrz od niego biel barku)
     t = np.clip((Z - ARMPIT) / (NECK - ARMPIT), 0, 1)
     c_in = (PANEL - BAND + 0.018) * (1 - t) + 0.075 * t      # wewnętrzna krawędź: od szachownicy do kołnierza
@@ -80,9 +81,9 @@ def front():
     img[up] = WHITE
     img[up & wave] = BLACK
     # czerwony bok przechodzi pod pachą w wąski pas wzdłuż szwu rękawa
-    img[(Z >= ARMPIT) & (Z < ARMPIT + 0.05) & (ax > PANEL + 0.01)] = RED
+    img[(Z >= ARMPIT) & (Z < ARMPIT + 0.05) & (ax > PANEL + 0.01)] = side
     # pod spodem (Z < 0): czysta biel — tu UV rękawów (build_players.py)
-    img[Z < 0] = WHITE
+    img[Z < 0] = base
     im = Image.fromarray(img)
     d = ImageDraw.Draw(im)
     # romb ATLAS z czerwonym „dachem”
@@ -94,7 +95,7 @@ def front():
     d.line([to_px(cx - r * k * 0.95, roof - 0.004), to_px(cx + r * k * 0.95, roof - 0.004)], fill=WHITE, width=3)
     text(d, "ATLAS", cx, cz - 0.012, 0.042, WHITE)
     # herb (Przeplatanka) na lewej piersi zawodnika, czyli po prawej patrząc na niego
-    crest(im, 0.082, ARMPIT + 0.06, 0.072)
+    crest(im, 0.082, ARMPIT + 0.06, 0.072, crest_color)
     collar(d, front=True)
     return im
 
@@ -121,14 +122,14 @@ def names(d, number, name, fill, edge=None):
     text(d, name.upper(), 0.0, 0.452, 0.046, fill, edge, max_w=0.27, ring=5)
 
 
-def collar(d, front, stripe=WHITE):
-    """kołnierz w serek z przodu, prosty z tyłu: czarny z prążkiem"""
+def collar(d, front, stripe=WHITE, color=BLACK):
+    """kołnierz w serek z przodu, prosty z tyłu: czarny (`color`) z prążkiem"""
     if front:
         pts = [(-0.085, NECK + 0.01), (0.0, NECK - 0.085), (0.085, NECK + 0.01)]
     else:
         pts = [(-0.09, NECK - 0.005), (0.0, NECK - 0.02), (0.09, NECK - 0.005)]
     px = [to_px(x, z) for x, z in pts]
-    d.line(px, fill=BLACK, width=26, joint="curve")
+    d.line(px, fill=color, width=26, joint="curve")
     d.line(px, fill=stripe, width=6, joint="curve")
 
 
@@ -156,8 +157,8 @@ def text(d, s, x, z, h, fill, edge=None, max_w=None, ring=9):
     d._image.paste(Image.new("RGB", img.size, fill), at, img)
 
 
-def crest(im, x, z, h):
-    """herb z pliku (czerwone piksele jako maska) wyśrodkowany w (x, z), wysokość h (m)"""
+def crest(im, x, z, h, color=RED):
+    """herb z pliku (czerwone piksele jako maska) wyśrodkowany w (x, z), wysokość h (m), w kolorze `color`"""
     src = np.asarray(Image.open(CREST).convert("RGBA").convert("RGB")).astype(np.float32)
     mask = np.clip((src[..., 0] - (src[..., 1] + src[..., 2]) / 2) / 160.0, 0, 1)
     ys, xs = np.nonzero(mask > 0.5)
@@ -166,7 +167,7 @@ def crest(im, x, z, h):
     wpx = h * mask.shape[1] / mask.shape[0] * (SIZE // 2) / (2 * KIT_HALF)
     m = Image.fromarray((mask * 255).astype(np.uint8)).resize((max(1, int(wpx)), max(1, int(hpx))), Image.LANCZOS)
     cx, cy = to_px(x, z)
-    im.paste(Image.new("RGB", m.size, RED), (int(cx - m.width / 2), int(cy - m.height / 2)), m)
+    im.paste(Image.new("RGB", m.size, color), (int(cx - m.width / 2), int(cy - m.height / 2)), m)
 
 
 def crest_rgba(im, path, x, z, h):
@@ -265,6 +266,58 @@ KITS = {
 }
 
 
+WIDZEW_RED = (190, 20, 34)
+
+
+def widzew_red_front():
+    """
+    czerwona koszulka Widzewa (sezon 1997/98, zdjęcie koszulki domowej Bakoma): biały pas przez środek piersi
+    z czerwonym napisem Bakoma, biały kołnierzyk polo z czerwonymi prążkami, herb na lewej piersi
+    """
+    X, Z = grid()
+    img = np.empty(X.shape + (3,), np.uint8)
+    img[:] = WIDZEW_RED
+    img[(((X + 1) / 0.03) % 1.0 < 0.25) & (Z >= 0)] = (178, 16, 30)            # prążki w tkaninie
+    img[(Z > 0.20) & (Z < 0.36) & (Z >= 0)] = WHITE
+    img[Z < 0] = WIDZEW_RED                                                     # rękawy
+    im = Image.fromarray(img)
+    d = ImageDraw.Draw(im)
+    text(d, "Bakoma", 0.0, 0.28, 0.055, WIDZEW_RED)
+    crest_rgba(im, CREST_WIDZEW, 0.088, ARMPIT + 0.07, 0.085)
+    collar(d, front=True, stripe=WIDZEW_RED, color=WHITE)
+    return im
+
+
+def widzew_red_back(number=None, name=None):
+    im = back(None, base=WIDZEW_RED, stripe=WIDZEW_RED)
+    d = ImageDraw.Draw(im)
+    collar(d, front=False, stripe=WIDZEW_RED, color=WHITE)
+    if number is not None:
+        names(d, number, name, WHITE, BLACK)
+    return im
+
+
+# warianty tylko dla Unity (KITS_EXTRA=1: menu wyboru strojów w estadio-unity); bez flagi wynik weba bez zmian.
+# Klub to przedrostek przed „_” (składy, numery). shorts_stripe: pas wzdłuż boku spodenek (build_from_glb.py).
+EXTRA_KITS = {
+    # czerwona koszulka w stylu białej (zdjęcia z fety mistrzowskiej 1998): czarno-biała szachownica, czerwone
+    # spodenki i getry
+    "lks_czerwony": dict(front=lambda: front(base=RED, side=RED, check=WHITE, crest_color=WHITE),
+                         back=lambda n, name=None: back(n, fill=WHITE, edge=BLACK, base=RED, stripe=WHITE, name=name),
+                         keeper=lambda name=None: goalkeeper(name=name),
+                         shorts=(196, 22, 36), socks=(196, 22, 36), keeper_shorts=(30, 30, 32)),
+    # cali na biało
+    "lks_bialy": dict(front=front, back=lambda n, name=None: back(n, name=name), keeper=lambda name=None: goalkeeper(name=name),
+                      shorts=(236, 236, 232), socks=(236, 236, 232), keeper_shorts=(30, 30, 32)),
+    # domowy Widzewa: czerwona z białym pasem, czerwone spodenki z białym pasem z boku, czerwone getry
+    "widzew_czerwony": dict(front=widzew_red_front, back=widzew_red_back,
+                            keeper=lambda name=None: goalkeeper(NAVY, (14, 24, 60), name=name),
+                            shorts=WIDZEW_RED, socks=WIDZEW_RED, keeper_shorts=(30, 30, 32), shorts_stripe=(236, 236, 232)),
+}
+if os.environ.get("KITS_EXTRA"):
+    KITS.update(EXTRA_KITS)
+
+
 def _full(front_im, back_im):
     out = Image.new("RGB", (SIZE, SIZE))
     out.paste(front_im, (0, 0))
@@ -283,7 +336,7 @@ def main(out):
         shirt.paste(kit["back"](None), (SIZE // 2, 0))
         shirt.save(os.path.join(d, "koszulka.png"))
         # skład: [nazwisko, numer] w kolejności ustawienia (0: bramkarz); sędzia bez składu — jedna koszulka „02”
-        squad = SQUADS.get(name, [[None, 1], [None, 2]])
+        squad = SQUADS.get(name.split("_")[0], [[None, 1], [None, 2]])
         kit["keeper"](squad[0][0]).save(os.path.join(d, "koszulka_bramkarz.png"))
         # zawodnicy z pola: koszulka z numerem z transmisji (koszulka_NN.png) i nazwiskiem na plecach
         for surname, n in squad[1:]:

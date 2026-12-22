@@ -348,6 +348,32 @@ def textures(front_sign, floor):
         lo[..., :3] = np.where(is_sock, srgb2lin(rgb) * np.clip(shade(lsrc[..., :3]), 0.85, 1.1), lsrc[..., :3])
         return lo
 
+    stripe = []
+
+    def striped(img, rgb):
+        """pas wzdłuż zewnętrznego boku nogawek (shorts_stripe wariantów KITS_EXTRA): ściany zwrócone na zewnątrz"""
+        if not stripe:
+            o = ms[P["shorts"]]
+            # pas 1,8 cm od najdalszego na zewnątrz punktu nogawki na tej wysokości (rzut T-pozy, co 1 cm)
+            V = np.array([v[:] for v in rest_positions(o)])
+            z0 = V[:, 2].min()
+            bins = ((V[:, 2] - z0) / 0.01).astype(int)
+            edge = np.full(bins.max() + 1, 0.0)
+            np.maximum.at(edge, bins, np.abs(V[:, 0]))
+            # (rzadkie wierzchołki: maksimum z sąsiednich ±3 cm, potem interpolacja; bez schodków na brzegu pasa)
+            edge = np.max([np.roll(edge, k) for k in range(-3, 4)], 0)
+            zc = z0 + (np.arange(len(edge)) + 0.5) * 0.01
+
+            def fn(pos, n):
+                e = np.interp(pos[:, 2], zc, edge)
+                on = (np.abs(pos[:, 0]) > e - 0.018) & (np.sign(pos[:, 0]) == np.sign(n[0]))
+                return np.where(on[:, None], 1.0, 0.0)
+            side, m = rasterize(o, img.shape[0], fn)
+            stripe.append(m & (side[..., 0] > 0.5))
+        out = img.copy()
+        out[stripe[0], :3] = srgb2lin(rgb) * shade(shorts_src[..., :3])[stripe[0]]
+        return out
+
     for name, kit in KITS.items():
         src, dst = os.path.join(kits_dir, name), os.path.join(OUTP, "kits", name)
         shutil.rmtree(dst, ignore_errors=True)
@@ -361,7 +387,10 @@ def textures(front_sign, floor):
         for png in sorted(glob.glob(os.path.join(src, "koszulka_[0-9]*.png"))):
             save_png(shirt_rgba(png), os.path.join(dst, os.path.basename(png)))
         save_png(shirt_rgba(os.path.join(src, "koszulka_bramkarz.png")), os.path.join(dst, "koszulka_bramkarz.png"))
-        save_png(recolored(shorts_src, kit["shorts"], flat), os.path.join(dst, "spodenki.png"))
+        shorts = recolored(shorts_src, kit["shorts"], flat)
+        if kit.get("shorts_stripe"):
+            shorts = striped(shorts, kit["shorts_stripe"])
+        save_png(shorts, os.path.join(dst, "spodenki.png"))
         save_png(recolored(shorts_src, kit["keeper_shorts"], flat), os.path.join(dst, "spodenki_bramkarz.png"))
         save_png(socks_image(kit["socks"]), os.path.join(dst, "getry.png"))
         print(f"[players] strój {name}")
