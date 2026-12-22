@@ -1,0 +1,77 @@
+## LKS Lodz
+  2004 2004-01-01 px=0.5 B/W Zdj. analogowe
+  2009 2009-01-01 px=0.5 RGB Zdj. analogowe
+  2012 2012-10-17 px=0.1 RGB Zdj. cyfrowe
+## Widzew Lodz
+  2004 2004-01-01 px=0.5 B/W Zdj. analogowe
+  2009 2009-01-01 px=0.5 RGB Zdj. analogowe
+  2012 2012-10-17 px=0.1 RGB Zdj. cyfrowe
+## Legia Warszawa
+  2001 2001-05-13 px=0.75 RGB Zdj. analogowe
+  2007 2007-01-01 px=0.5 RGB Zdj. analogowe
+  2011 2011-04-21 px=0.25 CIR Zdj. cyfrowe; 2011-04-21 px=0.25 RGB Zdj. cyfrowe; 2011-07-20 px=0.25 RGB Zdj. analogowe
+## Polonia Warszawa
+  2001 2001-05-13 px=0.75 RGB Zdj. analogowe
+  2007 2007-01-01 px=0.5 RGB Zdj. analogowe
+  2011 2011-04-21 px=0.25 CIR Zdj. cyfrowe; 2011-04-21 px=0.25 RGB Zdj. cyfrowe; 2011-07-20 px=0.25 RGB Zdj. cyfrowe
+## Dziesieciolecia
+  2001 2001-05-13 px=0.75 RGB Zdj. analogowe
+  2007 2007-01-01 px=0.5 RGB Zdj. analogowe
+  2011 2011-04-21 px=0.25 CIR Zdj. cyfrowe; 2011-04-21 px=0.25 RGB Zdj. cyfrowe; 2011-07-20 px=0.25 RGB Zdj. cyfrowe
+## Lech Poznan
+  2001 2001-01-01 px=1 RGB Scena sat.
+  2007 2007-01-01 px=0.5 RGB Zdj. analogowe
+  2011 2011-04-18 px=0.25 CIR Zdj. cyfrowe; 2011-04-18 px=0.25 RGB Zdj. cyfrowe; 2011-07-20 px=0.5 RGB Zdj. cyfrowe
+  2012 2012-10-18 px=0.1 RGB Zdj. cyfrowe
+## Wronki
+  2005 2005-01-01 px=0.5 B/W Zdj. analogowe
+  2010 2010-08-21 px=0.5 CIR Zdj. cyfrowe; 2010-08-21 px=0.5 RGB Zdj. cyfrowe
+  2011 2011-03-23 px=0.5 CIR Zdj. cyfrowe; 2011-03-23 px=0.5 RGB Zdj. cyfrowe; 2011-08-11 px=0.5 RGB Zdj. cyfrowe
+## Grodzisk
+  2004 2004-01-01 px=0.5 B/W Zdj. analogowe
+  2010 2010-07-05 px=0.5 CIR Zdj. cyfrowe; 2010-07-05 px=0.5 RGB Zdj. cyfrowe
+## Bukowa Katowice
+  1996 1996-01-01 px=0.65 RGB Zdj. analogowe
+  2003 2003-01-01 px=0.25 B/W Zdj. analogowe
+  2009 2009-01-01 px=0.25 RGB Zdj. cyfrowe
+  2012 2012-04-29 px=0.1 RGB Zdj. cyfrowe
+## Ruch Chorzow
+  1996 1996-01-01 px=0.65 RGB Zdj. analogowe
+  2003 2003-01-01 px=0.25 B/W Zdj. analogowe
+  2009 2009-01-01 px=0.25 RGB Zdj. cyfrowe
+  2012 2012-05-18 px=0.1 RGB Zdj. cyfrowe
+## Slaski
+  1996 1996-01-01 px=0.65 RGB Zdj. analogowe
+  2003 2003-01-01 px=0.25 B/W Zdj. analogowe
+  2009 2009-01-01 px=0.25 RGB Zdj. cyfrowe
+  2012 2012-04-29 px=0.1 RGB Zdj. cyfrowe
+## Gornik Zabrze
+  1996 1996-01-01 px=0.65 RGB Zdj. analogowe
+  2003 2003-01-01 px=0.25 B/W Zdj. analogowe
+  2009 2009-01-01 px=0.25 RGB Zdj. cyfrowe
+  2012 2012-05-18 px=0.1 RGB Zdj. cyfrowe
+## Rakow Czestochowa
+  1996 1996-01-01 px=0.65 RGB Zdj. analogowe
+  2003 2003-01-01 px=0.25 B/W Zdj. analogowe
+  2009 2009-01-01 px=0.25 RGB Zdj. analogowe
+## Wisla Plock
+  2004 2004-01-01 px=0.5 B/W Zdj. analogowe
+  2009 2009-01-01 px=0.5 RGB Zdj. analogowe
+  2012 2012-04-26 px=0.1 RGB Zdj. cyfrowe; 2012-04-27 px=0.25 CIR Zdj. cyfrowe; 2012-04-27 px=0.25 RGB Zdj. cyfrowe
+## Stomil Olsztyn
+  2004 2004-01-01 px=0.5 B/W Zdj. analogowe
+  2010 2010-01-01 px=0.5 RGB Zdj. analogowe; 2010-09-23 px=0.5 CIR Zdj. cyfrowe; 2010-09-23 px=0.5 RGB Zdj. cyfrowe
+  2012 2012-05-09 px=0.1 RGB Zdj. cyfrowe
+## Wisla Krakow
+  1997 1997-01-01 px=0.75 RGB Zdj. cyfrowe
+  2003 2003-01-01 px=0.25 B/W Zdj. analogowe
+  2009 2009-01-01 px=0.25 RGB Zdj. cyfrowe
+## Cracovia
+  1997 1997-01-01 px=0.75 RGB Zdj. cyfrowe
+  2003 2003-01-01 px=0.25 B/W Zdj. analogowe
+  2009 2009-01-01 px=0.25 RGB Zdj. cyfrowe
+## Pogon Szczecin
+  2003 2003-01-01 px=1 RGB Scena sat.
+  2007 2007-01-01 px=0.5 RGB Zdj. cyfrowe
+  2011 2011-05-06 px=0.5 CIR Zdj. cyfrowe; 2011-05-06 px=0.5 RGB Zdj. cyfrowe; 2011-08-11 px=0.5 RGB Zdj. cyfrowe
+  2012 2012-10-19 px=0.1 RGB Zdj. cyfrowe
