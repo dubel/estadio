@@ -15,69 +15,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_seats import place_seats, seat_material, seats_in_row, SEAT_PITCH, SEAT_BACK_GAP  # noqa: E402
 from build_grandstand import _beam, _extrude_profile, _rail, PRZEPLATANKA_ASPECT  # noqa: E402
 from era import ERA  # noqa: E402
+from arena_kit import (  # noqa: E402
+    STRAIGHT_L, Profile, terrace, fence_along, fence_panel, build_pitch, build_pitch_lines,  # noqa: F401
+    outline_track_oval as stadium_path, obox as _obox, finish_mesh as _finish_mesh, flat as _flat)
 import mathutils  # noqa: E402
 
-STRAIGHT_L = 84.0  # długość prostych bieżni 400 m (środki łuków w Y = ±42 m)
 
-
-def stadium_path(r, ang_start, ang_end, arc_step_deg=4.0, straight_step=3.0, close_west=False):
-    """
-    Punkty (x, y, nx, ny) na obrysie „stadionowym” (2 łuki + proste) w odległości r od osi bieżni,
-    od kąta ang_start (0..180°, łuk północny) zgodnie z ruchem wskazówek zegara przez prostą
-    wschodnią do ang_end (-180..0°, łuk południowy). Proste są dzielone co straight_step metrów —
-    jeden quad na całą prostą dawał 89-metrowe trójkąty, na których kapsuła gracza się zacinała.
-    close_west dokłada punkty prostej zachodniej (pełna pętla).
-    """
-    cy = STRAIGHT_L / 2.0
-    pts = []
-
-    def arc(a0, a1, c):
-        n = max(1, math.ceil(abs(a1 - a0) / arc_step_deg))
-        for i in range(n + 1):
-            a = math.radians(a0 + (a1 - a0) * i / n)
-            pts.append((r * math.cos(a), c + r * math.sin(a), math.cos(a), math.sin(a)))
-
-    def straight(x, y0, y1, nx):
-        n = max(1, math.ceil(abs(y1 - y0) / straight_step))
-        for i in range(1, n):
-            pts.append((x, y0 + (y1 - y0) * i / n, nx, 0.0))
-
-    arc(ang_start, 0.0, cy)
-    straight(r, cy, -cy, 1.0)
-    arc(0.0, ang_end, -cy)
-    if close_west:
-        straight(-r, -cy, cy, -1.0)
-    return pts
 
 def build_pitch_and_track(col, mats):
     """Tworzy murawę oraz pas dawnej bieżni 400 m (w latach 2010–2012 porośnięty trawą)."""
-    PITCH_L = 105.0
-    PITCH_W = 68.0
-    
-    # 1. Płyta murawy z pasami bocznymi (112m x 74m)
-    bm_pitch = bmesh.new()
-    bmesh.ops.create_grid(bm_pitch, x_segments=1, y_segments=1, size=1.0)
-    # create_grid(size=1) daje wierzchołki ±1, więc skala to POŁOWA wymiaru (wcześniej płyta miała 148 x 224 m
-    # i przykrywała plac pod trybunami)
-    bmesh.ops.scale(bm_pitch, vec=(37.0, 56.0, 1.0), verts=bm_pitch.verts)
-    
-    # Warstwa współrzędnych UV dla murawy
-    uv_layer = bm_pitch.loops.layers.uv.verify()
-    for face in bm_pitch.faces:
-        for loop in face.loops:
-            u = (loop.vert.co.x + 37.0) / 74.0
-            v = (loop.vert.co.y + 56.0) / 112.0
-            loop[uv_layer].uv = (u, v)
-
-    mesh_pitch = bpy.data.meshes.new("Murawa_Boisko_Mesh")
-    bm_pitch.normal_update()
-    bm_pitch.to_mesh(mesh_pitch)
-    bm_pitch.free()
-    
-    obj_pitch = bpy.data.objects.new("Murawa_Boisko", mesh_pitch)
-    if mats and 'grass' in mats:
-        obj_pitch.data.materials.append(mats['grass'])
-    col.objects.link(obj_pitch)
+    obj_pitch = build_pitch(col, mats)
 
     # Trawiaste wnętrze bieżni (łuki za bramkami), 2 cm pod płytą boiska
     bm_in = bmesh.new()
@@ -145,102 +92,6 @@ def build_pitch_and_track(col, mats):
     return obj_pitch, obj_track
 
 
-def build_pitch_lines(col, mats):
-    """Tworzy kredowe linie boiska piłkarskiego 105 x 68 m (zgodne z przepisami FIFA/PZPN)."""
-    bm = bmesh.new()
-    LW = 0.12 # szerokość linii 12 cm
-    Z_LINE = 0.025 # 2.5 cm nad murawą
-    
-    def add_line_segment(p1, p2):
-        dx = p2[0] - p1[0]
-        dy = p2[1] - p1[1]
-        length = math.hypot(dx, dy)
-        if length < 1e-4:
-            return
-        nx = -dy / length * (LW / 2.0)
-        ny =  dx / length * (LW / 2.0)
-        v0 = bm.verts.new((p1[0] - nx, p1[1] - ny, Z_LINE))
-        v1 = bm.verts.new((p1[0] + nx, p1[1] + ny, Z_LINE))
-        v2 = bm.verts.new((p2[0] + nx, p2[1] + ny, Z_LINE))
-        v3 = bm.verts.new((p2[0] - nx, p2[1] - ny, Z_LINE))
-        bm.faces.new([v0, v3, v2, v1])      # normalna w górę (glTF i tak rysuje obie strony, FBX w Unity — nie)
-        
-    def add_circle_ring(cx, cy, radius, num_segs=48, start_ang=0.0, end_ang=2.0*math.pi):
-        d_ang = (end_ang - start_ang) / num_segs
-        pts_in = []
-        pts_out = []
-        for i in range(num_segs + 1):
-            ang = start_ang + i * d_ang
-            ca = math.cos(ang)
-            sa = math.sin(ang)
-            pts_in.append(bm.verts.new((cx + (radius - LW/2.0) * ca, cy + (radius - LW/2.0) * sa, Z_LINE)))
-            pts_out.append(bm.verts.new((cx + (radius + LW/2.0) * ca, cy + (radius + LW/2.0) * sa, Z_LINE)))
-        for i in range(num_segs):
-            bm.faces.new([pts_in[i], pts_out[i], pts_out[i+1], pts_in[i+1]])
-
-    def add_spot(cx, cy, r=0.18, num_segs=16):
-        v_center = bm.verts.new((cx, cy, Z_LINE))
-        rim = []
-        for i in range(num_segs):
-            ang = 2.0 * math.pi * (i / num_segs)
-            rim.append(bm.verts.new((cx + r * math.cos(ang), cy + r * math.sin(ang), Z_LINE)))
-        for i in range(num_segs):
-            bm.faces.new([v_center, rim[i], rim[(i+1)%num_segs]])
-
-    # 1. Linie obwodowe (105 x 68 m)
-    add_line_segment((-34.0, -52.5), ( 34.0, -52.5)) # południowa linia bramkowa
-    add_line_segment((-34.0,  52.5), ( 34.0,  52.5)) # północna linia bramkowa
-    add_line_segment((-34.0, -52.5), (-34.0,  52.5)) # zachodnia linia boczna
-    add_line_segment(( 34.0, -52.5), ( 34.0,  52.5)) # wschodnia linia boczna
-
-    # 2. Linia środkowa i koło środkowe (R = 9.15 m)
-    add_line_segment((-34.0, 0.0), (34.0, 0.0))
-    add_circle_ring(0.0, 0.0, 9.15, num_segs=64)
-    add_spot(0.0, 0.0)
-
-    # 3. Pola karne (16.5 m od linii i 16.5 m od słupków: X od -20.16 do +20.16)
-    for sign_y in [-1, 1]:
-        gy = sign_y * 52.5
-        fy = sign_y * 36.0 # 52.5 - 16.5 = 36.0
-        add_line_segment((-20.16, gy), (-20.16, fy))
-        add_line_segment(( 20.16, gy), ( 20.16, fy))
-        add_line_segment((-20.16, fy), ( 20.16, fy))
-        
-        # Pole bramkowe (5.5 m od linii i 5.5 m od słupków: X od -9.16 do +9.16)
-        by = sign_y * 47.0 # 52.5 - 5.5 = 47.0
-        add_line_segment((-9.16, gy), (-9.16, by))
-        add_line_segment(( 9.16, gy), ( 9.16, by))
-        add_line_segment((-9.16, by), ( 9.16, by))
-
-        # Punkt karny (11.0 m od linii bramkowej)
-        py = sign_y * 41.5
-        add_spot(0.0, py)
-
-        # Łuk pola karnego (R = 9.15 m wokół punktu karnego na zewnątrz pola)
-        alpha = math.acos(5.5 / 9.15)
-        if sign_y < 0:
-            add_circle_ring(0.0, py, 9.15, num_segs=24, start_ang=math.pi/2.0 - alpha, end_ang=math.pi/2.0 + alpha)
-        else:
-            add_circle_ring(0.0, py, 9.15, num_segs=24, start_ang=-math.pi/2.0 - alpha, end_ang=-math.pi/2.0 + alpha)
-
-    # 4. Łuki narożne (R = 1.0 m w 4 narożnikach)
-    add_circle_ring(-34.0, -52.5, 1.0, num_segs=12, start_ang=0.0, end_ang=math.pi/2.0)
-    add_circle_ring( 34.0, -52.5, 1.0, num_segs=12, start_ang=math.pi/2.0, end_ang=math.pi)
-    add_circle_ring( 34.0,  52.5, 1.0, num_segs=12, start_ang=math.pi, end_ang=1.5*math.pi)
-    add_circle_ring(-34.0,  52.5, 1.0, num_segs=12, start_ang=1.5*math.pi, end_ang=2.0*math.pi)
-
-    mesh_lines = bpy.data.meshes.new("Linie_Boiska_Mesh")
-    bm.normal_update()
-    bm.to_mesh(mesh_lines)
-    bm.free()
-
-    obj_lines = bpy.data.objects.new("Linie_Boiska", mesh_lines)
-    if mats and 'pitch_lines' in mats:
-        obj_lines.data.materials.append(mats['pitch_lines'])
-    col.objects.link(obj_lines)
-    return obj_lines
-
-
 R_TRACK_OUT = 45.0     # ogrodzenie z siatki na gruncie przy zewnętrznej krawędzi dawnej bieżni
 FRONT_WALK = 1.5       # chodnik między ogrodzeniem a pierwszym rzędem — muru oporowego nie było
                        # (widok_z_galery.jpg, kolorystyka_galery_oraz_budynki_tla.png)
@@ -257,6 +108,7 @@ NUM_STEPS = 20         # 20 betonowych stopni
 STEP_D = STAND_DEPTH / NUM_STEPS
 STEP_H = (STAND_H - ROW0_H) / (NUM_STEPS - 1)  # ~0.33 m
 STAND_BACK = R_TRACK_OUT + FRONT_WALK + STAND_DEPTH   # tylna krawędź korony
+PROFILE = Profile(FRONT_WALK, ROW0_H, NUM_STEPS, STAND_DEPTH, STAND_H)
 # Zachodnie końce łuków kończą się masywnym betonowym cokołem z masztem na koronie, ze ścianą oporową do gruntu
 # (il20250305_898037505, laczenie_trybuna_luk_poludnie.jpg, il20250305_898037227). Cokół: wycinek pierścienia od
 # końca łuku, promienie względem tylnej krawędzi korony; maszt stoi MAST_ANG_IN stopni od końca.
@@ -371,16 +223,9 @@ if ERA == 1998:
     PITCH_BOARD_LINES = [(o, d, [_ERA_BOARDS.get(k, k) for k in b]) for o, d, b in PITCH_BOARD_LINES]
 
 
-def _obox(bm, center, size, yaw=0.0, pitch=0.0):
-    """Prostopadłościan o wymiarach size=(dx, dy, dz), obrócony o yaw (wokół Z) i pitch (wokół lokalnego Y)."""
-    m = (mathutils.Matrix.Translation(center) @ mathutils.Matrix.Rotation(yaw, 4, 'Z')
-         @ mathutils.Matrix.Rotation(pitch, 4, 'Y') @ mathutils.Matrix.Diagonal((*size, 1.0)))
-    return bmesh.ops.create_cube(bm, size=1.0, matrix=m)
-
-
 def _row(i):
     """(odległość przodu stopnia od czoła, wysokość stopnia) rzędu i podkowy."""
-    return FRONT_WALK + i * STEP_D, ROW0_H + i * STEP_H
+    return PROFILE.row(i)
 
 
 def _arc_point(r, ang_deg, cy=-42.0):
@@ -390,18 +235,6 @@ def _arc_point(r, ang_deg, cy=-42.0):
 
 def _in_galera_tunnel(y, margin=0.0):
     return any(a - margin <= y <= b + margin for a, b in GALERA_TUNNELS)
-
-
-def _finish_mesh(col, bm, name, mats_list):
-    mesh = bpy.data.meshes.new(name + "_Mesh")
-    bm.normal_update()
-    bm.to_mesh(mesh)
-    bm.free()
-    for m in mats_list:
-        mesh.materials.append(m)
-    obj = bpy.data.objects.new(name, mesh)
-    col.objects.link(obj)
-    return obj
 
 
 def _add_abutment(bm, ang_end, toward, cy):
@@ -429,15 +262,6 @@ def _add_abutment(bm, ang_end, toward, cy):
             f.normal_flip()
 
 
-def _cap_bowl_end(bm, ring, neighbour):
-    """Pionowa ściana końcowa wału: zamyka profil ring; neighbour — sąsiedni pierścień (kierunek do wnętrza)."""
-    center = lambda r: sum((v.co for v in r), mathutils.Vector()) / len(r)
-    face = bm.faces.new(ring)
-    bm.normal_update()
-    if face.normal.dot(center(neighbour) - center(ring)) > 0:
-        face.normal_flip()
-
-
 def build_bowl(col, mats):
     """
     Podkowa trybun na wałach ziemnych: od łuku północnego przez prostą wschodnią (Galera) do łuku
@@ -447,28 +271,11 @@ def build_bowl(col, mats):
     na Trybunę Główną.
     """
     bm_bowl = bmesh.new()
-    bowl_rings = []
     bowl_path = stadium_path(R_TRACK_OUT, BOWL_ANGLE_N, -BOWL_ANGLE_S)
-    for px, py, nx, ny in bowl_path:
-        b_pts = [(px + nx * FRONT_WALK, py + ny * FRONT_WALK, -0.05)]
-        for s in range(NUM_STEPS):
-            d, z = _row(s)
-            b_pts += [(px + nx * d, py + ny * d, z), (px + nx * (d + STEP_D), py + ny * (d + STEP_D), z)]
-        d_back = FRONT_WALK + STAND_DEPTH + 5.0                  # stopa tylnej skarpy
-        b_pts.append((px + nx * d_back, py + ny * d_back, 0.0))
-        bowl_rings.append([bm_bowl.verts.new(p) for p in b_pts])
 
-    for i in range(len(bowl_rings) - 1):
-        (_, ya, nxa, _), (_, yb, nxb, _) = bowl_path[i], bowl_path[i + 1]
-        if nxa == 1.0 and nxb == 1.0 and _in_galera_tunnel(ya, 1e-6) and _in_galera_tunnel(yb, 1e-6):
-            continue                                   # przęsło tunelu Galery (build_galera_tunnels)
-        bA = bowl_rings[i]
-        bB = bowl_rings[i + 1]
-        for j in range(len(bA) - 1):
-            bm_bowl.faces.new([bA[j], bB[j], bB[j+1], bA[j+1]])
-
-    _cap_bowl_end(bm_bowl, bowl_rings[0], bowl_rings[1])
-    _cap_bowl_end(bm_bowl, bowl_rings[-1], bowl_rings[-2])
+    def tunnel_bay(p, q):                              # przęsło tunelu Galery (build_galera_tunnels)
+        return p[2] == 1.0 and q[2] == 1.0 and _in_galera_tunnel(p[1], 1e-6) and _in_galera_tunnel(q[1], 1e-6)
+    terrace(bm_bowl, bowl_path, PROFILE, skip=tunnel_bay)
     _add_abutment(bm_bowl, BOWL_ANGLE_N, -1, STRAIGHT_L / 2)
     _add_abutment(bm_bowl, -BOWL_ANGLE_S, +1, -STRAIGHT_L / 2)
 
@@ -487,25 +294,10 @@ def build_bowl(col, mats):
     uv = bm_f.loops.layers.uv.verify()
 
     def panel(corners, flip):
-        """corners: (x, y, z, u, v) w kolejności obiegu; flip odwraca lico."""
-        if flip:
-            corners = corners[::-1]
-        face = bm_f.faces.new([bm_f.verts.new(c[:3]) for c in corners])
-        for loop, c in zip(face.loops, corners):
-            loop[uv].uv = (c[3] / 2.5, c[4])
+        fence_panel(bm_f, uv, corners, flip)
 
     path = stadium_path(R_TRACK_OUT, BOWL_ANGLE_N, -BOWL_ANGLE_S)
-    for off, flip in [(0.02, False), (0.06, True)]:
-        dist = 0.0
-        for (x0, y0, nx0, ny0), (x1, y1, nx1, ny1) in zip(path, path[1:]):
-            seg = math.hypot(x1 - x0, y1 - y0)
-            if abs(ny0) > 1e-6 or abs(ny1) > 1e-6:   # odcinek łuku
-                continue
-            a0 = (x0 + nx0 * off, y0 + ny0 * off)
-            a1 = (x1 + nx1 * off, y1 + ny1 * off)
-            panel([(*a0, 0.0, dist, 0.0), (*a1, 0.0, dist + seg, 0.0),
-                   (*a1, FENCE_H, dist + seg, 1.0), (*a0, FENCE_H, dist, 1.0)], flip)
-            dist += seg
+    fence_along(bm_f, uv, path, FENCE_H, skip=lambda p, q: abs(p[3]) > 1e-6 or abs(q[3]) > 1e-6)   # tylko prosta
     for yp in GALERA_PARTITIONS:
         for off, flip in [(-0.02, False), (0.02, True)]:
             for i in range(NUM_STEPS):
@@ -960,15 +752,6 @@ def build_temporary_south_stand(col, mats):
         _beam(bm_posts, (x, BALL_NET_Y - 0.06, 0.0), (x, BALL_NET_Y - 0.06, BALL_NET_H), 0.1, 0.1)
     _finish_mesh(col, bm_net, "Pilkochwyt_Siatka", [mats['ball_net']])
     _finish_mesh(col, bm_posts, "Pilkochwyt_Slupy", [mats['metal']])
-
-
-def _flat(name, color, roughness):
-    mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
-    bsdf = mat.node_tree.nodes.get("Principled BSDF")
-    bsdf.inputs['Base Color'].default_value = (*color, 1.0)
-    bsdf.inputs['Roughness'].default_value = roughness
-    return mat
 
 
 def build_pitch_boards(col, mats):

@@ -90,7 +90,16 @@ z etapu 1. Dodać tylko to, co widać.
 
 ## Stan 1998, ustalony
 
-(do uzupełnienia po etapie 1)
+Zwiad 22.12.2026, ortofotomapy 1996 i 2009, LiDAR 2011, plansza Canal+ z meczu GKS–Lech (jesień 1998):
+
+- **Dachy**: w 1996 r. były już oba. Trybuna główna: 19,9 m z tyłu, 22,5 m z przodu, ok. 27 × 112 m. Blaszok: 9,7 m
+  z przodu, 8,4 m z tyłu, ok. 17 × 97 m, na wale o wysokości 5,3 m.
+- **Trzecia trybuna** na konstrukcji za jedną z bramek (ok. 75 × 30 m, żółto-zielona, z lożą), po drugiej stronie
+  niski łuk betonowy (2,5 m). Do 2011 r. trybuna za bramką już nie istniała, jej wysokość (11 m) to szacunek.
+- **Maszty**: cztery, cienie widać na zdjęciu z 1996 r., głowice prostokątne na planszy Canal+. Arena ma **noc**.
+  Wysokość 40 m przyjęta z obecnego stanu.
+- **Mapowanie**: trybuna główna (kamera tv) na zachód gry, więc góra gry to SSE, `azimuthDeg` = 156,5.
+- **Nieustalone**: kocioł gospodarzy (przyjęty Blaszok) i sektor gości (przyjęty łuk).
 
 ## Nakład
 

@@ -1,7 +1,8 @@
 # Areny alternatywne: wspólne założenia
 
 Plany budowy czterech dodatkowych stadionów do portu Unity, w kolejności: [Widzew](widzew.md), [Lech](lech.md),
-[GKS Katowice](gks.md), [Legia](legia.md). Źródła i ranking: `reports/Stadiony końca lat 90 jako areny.md`,
+[GKS Katowice](gks.md), [Legia](legia.md). Druga runda (bez osobnych planów, tylko ustalenia): [Ruch](ruch.md),
+[Pogoń](pogon.md), [Polonia](polonia.md), [Stomil](stomil.md). Źródła i ranking: `reports/Stadiony końca lat 90 jako areny.md`,
 notatki w `research_notes/Stadiony końca lat 90 jako areny/`.
 
 ## Poziom szczegółu
@@ -34,41 +35,33 @@ boiska i `Coords` działają bez zmian.
 
 Domyślny wynik builderów ŁKS dla weba się nie zmienia (`AGENTS.md` w estadio-unity).
 
-1. **Wspólne prymitywy** w nowym `tools/arena_kit.py`, wydzielone z builderów ŁKS bez zmiany ich wyniku:
-   - obrys widowni jako polilinia (`outline_rect_chamfer`, `outline_horseshoe`, `outline_track_oval`, ten ostatni
-     to obecne `stadium_path`);
-   - wał ze stopniami wzdłuż obrysu: przekrój (liczba stopni, głębokość, wysokość korony, pierwszy rząd),
-     przerwy na wejścia;
-   - krzesełka i ławki na stopniach: wrapper na `place_seats` (`tools/build_seats.py`), kolor z funkcji
-     (sektor, rząd, kolumna), żeby budować mozaiki i napisy jak `LKS_FONT`;
-   - ogrodzenie czoła (siatka, płot z prętów, wysoka klatka);
-   - maszt: `build_floodlight_mast` (`tools/build_floodlight_mast.py`) z wymiennym typem głowicy (trapez ŁKS,
-     łabędź Lecha, rampa Legii, rama Widzewa) i wysokością;
-   - zegar / tablica: bryła pylonu plus tarcza z tekstury;
-   - murawa, linie i bramki z `build_pitch_and_track` / `build_pitch_lines` bez bieżni (`track=None`).
+1. **Wspólne prymitywy**: `tools/arena_kit.py` (przekrój trybuny `Profile`, wał ze stopniami `terrace` wzdłuż obrysu
+   z normalnymi, ogrodzenie, murawa, linie, bramki) wydzielone z builderów ŁKS bez zmiany ich wyniku, oraz
+   `tools/arena_stands.py` tylko dla aren: `Section` (odcinek czoła: prosta albo łuk; jedno źródło geometrii i pasa
+   kibiców w manifeście), `stand` (krzesełka, ławki i kolory z funkcji sektora, rzędu i położenia), `lettering`,
+   `lattice_mast`, `swan_mast`, `side_roof`, `board`, `buildings`, `trees`. Lica tablic rysuje
+   `tools/generate_arena_textures.py` (`assets/textures/areny/`).
 2. **Jeden builder na arenę**: `tools/arenas/<id>.py` (stałe areny plus wywołania prymitywów i elementy unikalne).
    Uruchomienie wspólne:
-   `blender -b --python tools/build_arena.py -- --arena widzew --fbx build/unity/arena_widzew.fbx`.
+   `blender -b --python tools/build_arena.py -- --era 1998 --arena widzew --fbx build/unity/arena_widzew.fbx` (ok. 10 s).
 3. **Manifest areny** `arena_<id>.json`, zapisywany obok FBX (tak jak `stadium_materials.json`). Opisuje to,
    czego Unity nie może odczytać z siatki:
-   - `pitch`: punkty kontrolne (narożniki, słupki), do testu jak `StadiumControlPointsTests`;
-   - `azimuth_deg`: azymut osi długiej w rzeczywistości (słońce);
-   - `masts`: pozycja głowicy, cel, natężenie (lx z epoki) dla `Setup.Jupiters`, albo pusta lista, gdy w 1998 r.
-     nie było świateł (arena tylko dzienna);
-   - `tv`: wysokości i odsunięcie kamery tv dla `CameraRig` (`TvHeights`);
-   - `terraces`: lista stref widowni z polilinią czoła, liczbą rzędów, krokiem stopnia, gęstością zapełnienia
-     i rolą (`home`, `home_ultras`, `away`, `neutral`). To zastępuje stałe ŁKS w `Crowd.cs` i `src/crowd.ts`;
-   - `fan_zones`: `kociol` (polilinia i rzędy, sektorówki), `klatka_gosci`, `plot` (odcinki płotu na flagi kibiców
-     jak `src/fans.ts`), `korona` (linia na flagowisko i race), `gniazdo` (platforma prowadzącego doping);
-   - `scoreboard`: pozycja tarczy zegara do aktualizacji czasu i wyniku w grze.
+   - `pitch`: połowa szerokości i długości boiska;
+   - `azimuthDeg`: azymut osi długiej w rzeczywistości (słońce);
+   - `masts`: położenie głowicy i światłość (cd) dla `Setup.Jupiters`; pusta lista: arena tylko dzienna;
+   - `tv`: trzy wysokości kamery tv dla `CameraRig`;
+   - `terraces`: pasy widowni jako łuki (`arc`) i proste (`line`) z liczbą rzędów, krokiem stopnia, przejściami,
+     gęstością i rolą (`home`, `home_ultras`, `away`, `neutral`), dla `Crowd`;
+   - `fanZones`: `kociol`, `klatka_gosci`, `plot`, `korona`, `gniazdo` jako linie (na razie tylko dane);
+   - `scoreboard`: położenie, wymiary i kierunek lica tablicy (aktualizacji wyniku na tablicy gra jeszcze nie ma).
 4. **ŁKS też eksportuje manifest** (`build_full_stadium.py -- --fbx` dopisuje `arena_lks.json` z obecnych stałych),
    żeby Unity miało jedną ścieżkę dla wszystkich aren.
 
 ### Unity (estadio-unity)
 
-1. Flaga playera **`-arena lks|widzew|lech|gks|legia`** (domyślnie `lks`) w `Config`.
+1. Flaga playera **`-arena lks|widzew|lech|gks|legia|ruch|pogon|polonia|stomil`** (domyślnie `lks`) w `Config`.
 2. `tools/import-stadium.sh` buduje też areny: `arena_<id>.fbx`, `.fbm/`, `_materials.json`, `arena_<id>.json`
-   do `Assets/Estadio/Art/Arenas/<id>/`.
+   do `Assets/Estadio/Art/Arenas/<id>/` (poza gitem), a manifest do `Assets/Estadio/Resources/Arenas/` (w gicie).
 3. `Setup` tworzy scenę na arenę i porę (`Match_<id>.unity`, `MatchNight_<id>.unity`; ŁKS zostaje pod obecnymi
    nazwami). Osobny wypiek na arenę: lightmapy zależą od geometrii. Arena bez masztów w 1998 r. nie ma sceny nocnej
    i `-night` przełącza na zmierzch.
@@ -118,8 +111,12 @@ i układ barw z nagrań służą tylko jako wzór. Barwy: Widzew czerwono-biało
 |---|---|---|---|
 | Widzew | `arena_kit`, manifest, `-arena`, refaktor `Crowd` / `Jupiters` / tv | 3–4 + 2–3 wspólne | tak, 1500 lx |
 | Lech | głowica „łabędź”, podkowa otwarta | 2–3 | tak, 1890 lx |
-| GKS Katowice | zależnie od zwiadu (zadaszone trybuny) | 2–4 | do ustalenia |
+| GKS Katowice | dwie zadaszone trybuny (`side_roof`) | 2–4 | tak (cienie masztów na ortofotomapie 1996) |
 | Legia | Kryta (budynek z dachem na słupach), owal | 3–4 | tak, 800 lx |
+| Ruch | maszt rurowy (`tube_mast`), tunel w trybunie | zrobione w drugiej rundzie | tak |
+| Pogoń | niecka, daszki na pylonach | jw. | tak, 700 lx |
+| Polonia | bieżnia (`track`), gmach z kolumnadą | jw. | nie (od 2003) |
+| Stomil | nic nowego | jw. | nie (od 2015) |
 
 Sesja to jedna rozmowa robocza z agentem. Oprawa kibicowska (system z fazy 6) to osobna pozycja; plany aren
 opisują tylko jej dane.
