@@ -47,11 +47,24 @@ def mast(x, y, z, candela):
     return dict(x=x, y=y, z=z, candela=candela)
 
 
+# wyjście drużyn (wstęp i zejście do szatni w Unity): wylot (x, z), kierunek kolumn od wylotu w głąb (bx, bz), czy to
+# prawdziwy tunel albo brama. ŁKS: tunel harmonijkowy trybuny głównej; Ruch: brama tunelu w wale naprzeciw krytej
+# (tools/arenas/ruch.py, R + 8); pozostałe: między ławkami rezerwowych (x jak dugouts() w builderze), kolumny wzdłuż linii
+TUNNELS = {
+    "lks": (-43.6, 0.0, -1.0, 0.0, True), "ruch": (60.5, 0.0, 1.0, 0.0, True),
+    "gks": (-37.6, -3.6, 0.0, 1.0, False), "lech": (-42.0, -3.6, 0.0, 1.0, False), "legia": (-42.0, -3.6, 0.0, 1.0, False),
+    "pogon": (-40.5, -3.6, 0.0, 1.0, False), "polonia": (-37.0, -3.6, 0.0, 1.0, False), "stomil": (-37.2, -3.6, 0.0, 1.0, False),
+    "widzew": (-39.5, -3.6, 0.0, 1.0, False),
+}
+
+
 def arena(id, name, azimuth_deg, masts, tv, terraces, zones, scoreboard):
     """tv: trzy wysokości kamery telewizyjnej (etykieta, x, y, pole widzenia); scoreboard: dict albo None."""
+    t = TUNNELS.get(id)
     return dict(id=id, name=name, azimuthDeg=azimuth_deg, pitch=dict(halfWidth=34.0, halfLength=52.5),
                 masts=masts, tv=[dict(label=v[0], x=v[1], y=v[2], fov=v[3]) for v in tv], terraces=terraces,
-                fanZones=zones, scoreboard=[scoreboard] if scoreboard else [])
+                fanZones=zones, scoreboard=[scoreboard] if scoreboard else [],
+                tunnel=[dict(x=t[0], z=t[1], bx=t[2], bz=t[3], covered=t[4])] if t else [])
 
 
 def board(x, y, z, width, height, nx=0.0, nz=-1.0):
