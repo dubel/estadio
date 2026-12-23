@@ -297,6 +297,29 @@ def widzew_red_back(number=None, name=None):
     return im
 
 
+def lks_keeper(name=None):
+    """
+    bramkarz ŁKS jak w transmisji derbów 1997 (tylko KITS_EXTRA, prośba użytkownika estadio-unity): czarny trykot
+    z białymi barkami i bokami, biały herb (przeplatanka) na piersi, na plecach „BODZIO W.” i jedynka
+    """
+    X, Z = grid()
+    img = np.empty(X.shape + (3,), np.uint8)
+    img[:] = BLACK
+    body = (Z >= 0) & (Z < ARMPIT)
+    # białe pasy wzdłuż boków i szwu rękawa
+    side = (np.abs(X) > PANEL) & (np.abs(X) < PANEL + 0.025)
+    img[body & side] = WHITE
+    img[(Z >= ARMPIT) & (Z < ARMPIT + 0.05) & (np.abs(X) > PANEL + 0.01) & (np.abs(X) < PANEL + 0.035)] = WHITE
+    img[Z < 0] = BLACK
+    half = Image.fromarray(img)
+    collar(ImageDraw.Draw(half), front=True, stripe=WHITE)
+    crest(half, 0.082, ARMPIT + 0.06, 0.072, WHITE)
+    back_im = Image.fromarray(img.copy())
+    collar(ImageDraw.Draw(back_im), front=False, stripe=WHITE)
+    names(ImageDraw.Draw(back_im), 1, "Bodzio W.", WHITE)
+    return _full(half, back_im)
+
+
 # warianty tylko dla Unity (KITS_EXTRA=1: menu wyboru strojów w estadio-unity); bez flagi wynik weba bez zmian.
 # Klub to przedrostek przed „_” (składy, numery). shorts_stripe: pas wzdłuż boku spodenek (build_from_glb.py).
 EXTRA_KITS = {
@@ -316,6 +339,9 @@ EXTRA_KITS = {
 }
 if os.environ.get("KITS_EXTRA"):
     KITS.update(EXTRA_KITS)
+    # bramkarz ŁKS we wszystkich kompletach ŁKS jak w transmisji (czarny z białym, „BODZIO W.”)
+    for _k in ("lks", "lks_czerwony", "lks_bialy"):
+        KITS[_k] = dict(KITS[_k], keeper=lks_keeper)
 
 
 def _full(front_im, back_im):
