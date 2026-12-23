@@ -107,6 +107,7 @@ Aplikacja uruchomi się pod adresem: `http://localhost:3000/`.
 - **[V]:** Przełączanie trybu: Spacer (widok FPV z kolizjami, grawitacją i wchodzeniem po stopniach do 48 cm) / Dron (lot swobodny).
 - **Mysz + WASD + Shift:** Rozglądanie po kliknięciu w canvas, poruszanie się, sprint.
 - **Spacja:** skok (Spacer, ok. 0.5 m) / wznoszenie (Dron). **[C]:** opadanie (Dron).
+- **Pad Xbox w zwiedzaniu** (bez klikania w canvas): lewa gałka ruch, prawa rozglądanie, RT sprint, A skok / wznoszenie, B opadanie (Dron), LB / RB poprzedni / następny punkt widokowy, View Spacer / Dron, krzyżak ↑ dzień / noc, → pogoda, ← kibice, ↓ drużyna, Menu — menu główne.
 
 ### Test fizyki
 

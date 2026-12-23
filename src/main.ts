@@ -310,15 +310,12 @@ function updatePlayer(subDelta: number) {
 
 // Jeden krok trybu Spacer: sterowanie, skok i sub-stepy fizyki
 function stepWalk(delta: number) {
-  const accel = keys.sprint ? 50.0 : 25.0;
-  const fwd = getForwardVector();
-  if (keys.forward) playerVelocity.addScaledVector(fwd, accel * delta);
-  if (keys.backward) playerVelocity.addScaledVector(fwd, -accel * delta);
-  const side = getSideVector();
-  if (keys.left) playerVelocity.addScaledVector(side, -accel * delta);
-  if (keys.right) playerVelocity.addScaledVector(side, accel * delta);
+  const move = tourMove();
+  const accel = move.sprint ? 50.0 : 25.0;
+  playerVelocity.addScaledVector(getForwardVector(), move.forward * accel * delta);
+  playerVelocity.addScaledVector(getSideVector(), move.side * accel * delta);
 
-  if (keys.up && playerOnFloor) {
+  if ((keys.up || tourPad.jump) && playerOnFloor) {
     playerVelocity.y = JUMP_SPEED;
     playerOnFloor = false;
   }
@@ -330,6 +327,7 @@ function stepWalk(delta: number) {
   }
 }
 
+let viewpointIdx = 0;
 function setViewpoint(idx: number) {
   if (idx < 0 || idx >= viewpoints.length) return;
   const vp = viewpoints[idx];
@@ -341,6 +339,8 @@ function setViewpoint(idx: number) {
   playerCollider.end.set(vp.pos.x, vp.pos.y - 0.25, vp.pos.z);
   playerVelocity.set(0, 0, 0);
   playerOnFloor = true;
+  viewpointIdx = idx;
+  tourPad.active = false;
 
   const locBadge = document.getElementById('hud-location');
   if (locBadge) locBadge.textContent = vp.name;
@@ -389,9 +389,51 @@ const keys = {
   sprint: false
 };
 
+// Pad w zwiedzaniu. active: ruch padem działa bez przechwyconej myszy (pad nie jest gestem, który pozwala ją
+// przechwycić); włącza go pierwszy ruch gałki lub A, gasi punkt widokowy, menu i utrata fokusu
+const tourPad = { active: false, forward: 0, side: 0, rise: 0, sprint: false, jump: false };
+const _padEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+function updateTourPad(delta: number) {
+  tourPad.forward = pad.move.y;
+  tourPad.side = pad.move.x;
+  tourPad.rise = Number(pad.down(BTN.A)) - Number(pad.down(BTN.B));
+  tourPad.sprint = pad.sprint > 0.3;
+  tourPad.jump = pad.pressed(BTN.A);
+  if (pad.move.x || pad.move.y || tourPad.rise) tourPad.active = true;
+
+  if (pad.look.x || pad.look.y) {
+    _padEuler.setFromQuaternion(camera.quaternion);
+    _padEuler.y -= pad.look.x * 2.6 * delta;
+    _padEuler.x = THREE.MathUtils.clamp(_padEuler.x - pad.look.y * 1.8 * delta, -Math.PI / 2, Math.PI / 2);
+    camera.quaternion.setFromEuler(_padEuler);
+  }
+
+  if (pad.pressed(BTN.VIEW)) toggleMode();
+  if (pad.pressed(BTN.LB)) setViewpoint((viewpointIdx - 1 + viewpoints.length) % viewpoints.length);
+  if (pad.pressed(BTN.RB)) setViewpoint((viewpointIdx + 1) % viewpoints.length);
+  if (pad.pressed(BTN.UP)) toggleLighting();
+  if (pad.pressed(BTN.RIGHT)) cycleWeather();
+  if (pad.pressed(BTN.LEFT)) toggleFans();
+  if (pad.pressed(BTN.DOWN)) void toggleTeam();
+  if (pad.pressed(BTN.MENU)) showMainMenu();
+}
+
+/** ruch w zwiedzaniu: klawiatura i pad razem, osie -1..1 */
+function tourMove() {
+  const axis = (plus: boolean, minus: boolean, stick: number) => THREE.MathUtils.clamp(Number(plus) - Number(minus) + stick, -1, 1);
+  return {
+    forward: axis(keys.forward, keys.backward, tourPad.forward),
+    side: axis(keys.right, keys.left, tourPad.side),
+    rise: axis(keys.up, keys.down, tourPad.rise),
+    sprint: keys.sprint || tourPad.sprint
+  };
+}
+
 // Po Alt+Tab / Esc keyup nie dociera — bez resetu postać idzie dalej sama
 function releaseKeys() {
   for (const k of Object.keys(keys) as (keyof typeof keys)[]) keys[k] = false;
+  Object.assign(tourPad, { active: false, forward: 0, side: 0, rise: 0, sprint: false, jump: false });
   match.fp.keyUp('AltLeft');
 }
 window.addEventListener('blur', releaseKeys);
@@ -906,6 +948,8 @@ function animate() {
   if (measureQuality && !fixedScale && quality.frame(rawDelta * 1000)) resize();
 
   pad.poll();
+  // (przed menu: A wybierające „Zwiedzaj” nie jest jeszcze skokiem)
+  if (appMode === 'tour') updateTourPad(delta);
   mainMenu.update(pad);
   pauseMenu.update(pad);
   if (appMode === 'match' && pad.pressed(BTN.MENU)) togglePause();
@@ -920,20 +964,18 @@ function animate() {
   if (appMode === 'match' && pad.pressed(BTN.A)) match.skip();          // (A we wstępie: pominięcie)
   if (match.firstPerson) {
     // (kamerę prowadzi mecz)
-  } else if (controls.isLocked) {
+  } else if (controls.isLocked || tourPad.active) {
     if (isFlyMode) {
-      const flySpeed = keys.sprint ? 40.0 : 16.0;
+      const move = tourMove();
+      const flySpeed = move.sprint ? 40.0 : 16.0;
       const fwd = new THREE.Vector3();
       camera.getWorldDirection(fwd);
       const side = new THREE.Vector3();
       side.crossVectors(fwd, camera.up).normalize();
 
-      if (keys.forward) camera.position.addScaledVector(fwd, flySpeed * delta);
-      if (keys.backward) camera.position.addScaledVector(fwd, -flySpeed * delta);
-      if (keys.left) camera.position.addScaledVector(side, -flySpeed * delta);
-      if (keys.right) camera.position.addScaledVector(side, flySpeed * delta);
-      if (keys.up) camera.position.y += flySpeed * delta;
-      if (keys.down) camera.position.y -= flySpeed * delta;
+      camera.position.addScaledVector(fwd, move.forward * flySpeed * delta);
+      camera.position.addScaledVector(side, move.side * flySpeed * delta);
+      camera.position.y += move.rise * flySpeed * delta;
 
       playerCollider.start.set(camera.position.x, camera.position.y - 1.30, camera.position.z);
       playerCollider.end.set(camera.position.x, camera.position.y - 0.25, camera.position.z);
